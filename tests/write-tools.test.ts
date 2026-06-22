@@ -65,6 +65,98 @@ describe("ZenMoney write MCP tools", () => {
     });
   });
 
+  it("registers create tag with structured parameters requiring title", () => {
+    const server = { registerTool: vi.fn() };
+    const handlers = createZenMoneyWriteToolHandlers({} as any);
+
+    registerZenMoneyWriteTools(server, handlers);
+
+    const createTagConfig = server.registerTool.mock.calls.find(
+      (call) => call[0] === "zenmoney_create_tag"
+    )?.[1];
+
+    expect(createTagConfig?.inputSchema.safeParse({}).success).toBe(false);
+    expect(
+      createTagConfig?.inputSchema.safeParse({
+        title: "Homelab",
+        budgetIncome: false,
+        budgetOutcome: true,
+        required: false,
+        showIncome: false,
+        showOutcome: true
+      }).success
+    ).toBe(true);
+  });
+
+  it("rejects empty create tag calls before reaching the write service", async () => {
+    const writeService = {
+      createTag: vi.fn()
+    };
+    const handlers = createZenMoneyWriteToolHandlers(writeService as any);
+
+    const result = await handlers.zenmoney_create_tag({});
+
+    expect(writeService.createTag).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("title");
+  });
+
+  it("rejects unknown create tag fields before reaching the write service", async () => {
+    const writeService = {
+      createTag: vi.fn()
+    };
+    const handlers = createZenMoneyWriteToolHandlers(writeService as any);
+
+    const result = await handlers.zenmoney_create_tag({
+      title: "Homelab",
+      unexpected: true
+    });
+
+    expect(writeService.createTag).not.toHaveBeenCalled();
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain("unexpected");
+  });
+
+  it("delegates sanitized create tag input to the write service", async () => {
+    const writeService = {
+      createTag: vi.fn().mockResolvedValue({
+        status: "applied",
+        entity: "tag",
+        id: "tag-1",
+        operation: "create",
+        serverTimestampBefore: 10,
+        serverTimestampAfter: 11,
+        sentChanged: 100,
+        snapshotChanged: 100,
+        record: { id: "tag-1", title: "Homelab" }
+      })
+    };
+    const handlers = createZenMoneyWriteToolHandlers(writeService as any);
+
+    const result = await handlers.zenmoney_create_tag({
+      title: "  Homelab  ",
+      budgetIncome: false,
+      budgetOutcome: true,
+      required: false,
+      showIncome: false,
+      showOutcome: true
+    });
+
+    expect(writeService.createTag).toHaveBeenCalledWith({
+      title: "Homelab",
+      budgetIncome: false,
+      budgetOutcome: true,
+      required: false,
+      showIncome: false,
+      showOutcome: true
+    });
+    expect(JSON.parse(result.content[0]?.text ?? "null")).toMatchObject({
+      status: "applied",
+      entity: "tag",
+      record: { title: "Homelab" }
+    });
+  });
+
   it("registers the complete write tool surface", () => {
     const server = { registerTool: vi.fn() };
     const handlers = createZenMoneyWriteToolHandlers({} as any);

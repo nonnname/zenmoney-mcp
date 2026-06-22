@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createZenMoneyToolHandlers } from "../src/mcp/tools.js";
 import { ZenMoneySnapshot } from "../src/zenmoney/snapshot.js";
 import { ZenMoneyWriteService } from "../src/zenmoney/write-service.js";
 import type { ZenMoneyDiff, ZenMoneyTransaction } from "../src/zenmoney/types.js";
@@ -138,6 +139,64 @@ describe("ZenMoneyWriteService", () => {
       id: "account-1",
       actualChanged: 1,
       message: "Entity already exists; reload it and use update with expectedChanged."
+    });
+  });
+
+  it("creates a tag with allowed fields and returns the created snapshot record", async () => {
+    const { service, snapshot, diff } = createService();
+
+    const result = await service.createTag({
+      title: "  Homelab  ",
+      budgetIncome: false,
+      budgetOutcome: true,
+      required: false,
+      showIncome: false,
+      showOutcome: true,
+      unknown: "drop-me"
+    });
+
+    expect(diff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tag: [
+          {
+            id: "generated-id",
+            changed: 1782122400,
+            user: 1,
+            title: "Homelab",
+            budgetIncome: false,
+            budgetOutcome: true,
+            required: false,
+            showIncome: false,
+            showOutcome: true
+          }
+        ]
+      })
+    );
+    expect(snapshot.listTags({ includeArchived: true })).toMatchObject([
+      { id: "generated-id", title: "Homelab" }
+    ]);
+    expect(readJson(await createReadHandlers(snapshot).zenmoney_list_tags({}))).toMatchObject([
+      { id: "generated-id", title: "Homelab" }
+    ]);
+    expect(result).toMatchObject({
+      status: "applied",
+      entity: "tag",
+      id: "generated-id",
+      record: { id: "generated-id", title: "Homelab" }
+    });
+  });
+
+  it("rejects an empty tag title before sending a diff", async () => {
+    const { service, diff } = createService();
+
+    const result = await service.createTag({ title: "   " });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "conflict",
+      code: "validation_failed",
+      entity: "tag",
+      message: "title must not be empty"
     });
   });
 
@@ -285,6 +344,18 @@ function initializedSnapshot() {
     account: [{ id: "account-1", title: "Checking", instrument: 840, archive: false, changed: 1 }]
   });
   return snapshot;
+}
+
+function createReadHandlers(snapshot: ZenMoneySnapshot) {
+  return createZenMoneyToolHandlers({
+    syncService: { sync: vi.fn(), getStatus: () => snapshot.getStatus() },
+    snapshot,
+    suggest: vi.fn()
+  });
+}
+
+function readJson(result: { content: Array<{ text?: string }> }) {
+  return JSON.parse(result.content[0]?.text ?? "null") as unknown;
 }
 
 function initializedSnapshotWithTransaction() {

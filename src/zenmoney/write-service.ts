@@ -88,6 +88,7 @@ type MutationSpec = {
   preflight?: () => ConflictWriteResult | undefined;
   build: (changed: number) => Partial<ZenMoneyDiff>;
   verify: (changed: number) => VerificationOutcome;
+  record?: () => unknown;
 };
 
 export class ZenMoneyWriteService {
@@ -286,16 +287,17 @@ export class ZenMoneyWriteService {
   }
 
   createTag(input: Record<string, unknown>): Promise<WriteResult> {
-    const id = this.resolveId(input);
+    const id = this.randomId();
     return this.runMutation({
       entity: "tag",
       operation: "create",
       id,
       getExisting: () => this.snapshot.getTag(id),
       build: (changed) => ({
-        tag: [buildCreateTag(this.withEntityDefaults(input, id, changed) as ZenMoneyTag)]
+        tag: [buildCreateTag(this.buildCreateTagInput(input, id, changed))]
       }),
-      verify: (changed) => verifyChanged(this.snapshot.getTag(id), changed)
+      verify: (changed) => verifyChanged(this.snapshot.getTag(id), changed),
+      record: () => this.snapshot.getTag(id)
     });
   }
 
@@ -609,6 +611,7 @@ export class ZenMoneyWriteService {
         return writeVerificationFailed(input.entity, input.id);
       }
 
+      const record = input.record?.();
       return appliedWriteResult({
         entity: input.entity,
         id: input.id,
@@ -618,7 +621,8 @@ export class ZenMoneyWriteService {
         sentChanged: changed,
         ...(verification.snapshotChanged === undefined
           ? {}
-          : { snapshotChanged: verification.snapshotChanged })
+          : { snapshotChanged: verification.snapshotChanged }),
+        ...(record === undefined ? {} : { record })
       });
     });
   }
@@ -695,6 +699,33 @@ export class ZenMoneyWriteService {
 
   private currentTimestamp(): number {
     return Math.floor(this.now().getTime() / 1000);
+  }
+
+  private buildCreateTagInput(
+    input: Record<string, unknown>,
+    id: string,
+    changed: number
+  ): ZenMoneyTag {
+    const title = normalizeRequiredTitle(input.title);
+    const parent = this.optionalTagReference(input.parent);
+
+    return {
+      id,
+      changed,
+      ...(this.snapshot.getPrimaryUser()?.id === undefined
+        ? {}
+        : { user: this.snapshot.getPrimaryUser()?.id }),
+      title,
+      ...(parent === undefined ? {} : { parent }),
+      ...optionalStringOrNullField(input, "icon"),
+      ...optionalStringOrNullField(input, "color"),
+      ...optionalStringOrNullField(input, "picture"),
+      ...optionalBooleanField(input, "budgetIncome"),
+      ...optionalBooleanField(input, "budgetOutcome"),
+      ...optionalBooleanOrNullField(input, "required"),
+      ...optionalBooleanField(input, "showIncome"),
+      ...optionalBooleanField(input, "showOutcome")
+    };
   }
 
   private validateExpenseFields<T extends CreateExpenseInput>(input: T): T {
@@ -798,6 +829,26 @@ export class ZenMoneyWriteService {
       throw new Error(`Reminder marker not found: ${value}`);
     }
   }
+
+  private optionalTagReference(value: unknown): string | null | undefined {
+    if (value === undefined) {
+      return undefined;
+    }
+
+    if (value === null) {
+      return null;
+    }
+
+    if (typeof value === "string") {
+      if (!this.snapshot.getTag(value)) {
+        throw new Error(`Tag not found: ${value}`);
+      }
+
+      return value;
+    }
+
+    return undefined;
+  }
 }
 
 function verifyChanged(
@@ -875,6 +926,43 @@ function isValidIsoDate(value: string): boolean {
     date.getUTCMonth() === month - 1 &&
     date.getUTCDate() === day
   );
+}
+
+function normalizeRequiredTitle(value: unknown): string {
+  if (typeof value !== "string") {
+    throw new Error("title must not be empty");
+  }
+
+  const title = value.trim();
+  if (!title) {
+    throw new Error("title must not be empty");
+  }
+
+  return title;
+}
+
+function optionalStringOrNullField(
+  input: Record<string, unknown>,
+  field: string
+): Record<string, string | null> {
+  const value = input[field];
+  return typeof value === "string" || value === null ? { [field]: value } : {};
+}
+
+function optionalBooleanField(
+  input: Record<string, unknown>,
+  field: string
+): Record<string, boolean> {
+  const value = input[field];
+  return typeof value === "boolean" ? { [field]: value } : {};
+}
+
+function optionalBooleanOrNullField(
+  input: Record<string, unknown>,
+  field: string
+): Record<string, boolean | null> {
+  const value = input[field];
+  return typeof value === "boolean" || value === null ? { [field]: value } : {};
 }
 
 function referenceConflict(

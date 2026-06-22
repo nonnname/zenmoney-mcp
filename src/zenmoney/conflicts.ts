@@ -27,6 +27,7 @@ export type AppliedWriteResult = {
   serverTimestampAfter: number;
   sentChanged: number;
   snapshotChanged?: number;
+  record?: unknown;
 };
 
 export type ConflictWriteResult = {

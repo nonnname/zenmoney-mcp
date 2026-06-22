@@ -88,6 +88,20 @@ const transferSchema = {
   date: z.string(),
   comment: z.string().nullable().optional()
 };
+const createTagInputSchema = z
+  .object({
+    title: z.string().trim().min(1, "title must not be empty"),
+    parent: z.string().nullable().optional(),
+    icon: z.string().nullable().optional(),
+    color: z.string().nullable().optional(),
+    picture: z.string().nullable().optional(),
+    budgetIncome: z.boolean().optional(),
+    budgetOutcome: z.boolean().optional(),
+    required: z.boolean().nullable().optional(),
+    showIncome: z.boolean().optional(),
+    showOutcome: z.boolean().optional()
+  })
+  .strict();
 
 export function createZenMoneyWriteToolHandlers(writeService: ZenMoneyWriteServiceLike) {
   return {
@@ -130,8 +144,14 @@ export function createZenMoneyWriteToolHandlers(writeService: ZenMoneyWriteServi
       expectedChanged: number;
     }): Promise<JsonToolResult> => asWriteToolResult(() => writeService.deleteAccount(args)),
 
-    zenmoney_create_tag: (args: Record<string, unknown>): Promise<JsonToolResult> =>
-      asWriteToolResult(() => writeService.createTag(args)),
+    zenmoney_create_tag: (args: Record<string, unknown>): Promise<JsonToolResult> => {
+      const parsed = createTagInputSchema.safeParse(args);
+      if (!parsed.success) {
+        return Promise.resolve(errorResult(formatValidationError(parsed.error)));
+      }
+
+      return asWriteToolResult(() => writeService.createTag(parsed.data));
+    },
 
     zenmoney_update_tag: (args: {
       id: string;
@@ -271,7 +291,7 @@ export function registerZenMoneyWriteTools(
     "zenmoney_create_tag",
     "ZenMoney Create Tag",
     "Create a tag/category.",
-    rawEntitySchema,
+    createTagInputSchema,
     handlers.zenmoney_create_tag
   );
   registerWriteTool(
@@ -402,4 +422,13 @@ function registerWriteTool(
     },
     handler
   );
+}
+
+function formatValidationError(error: z.ZodError): string {
+  return error.issues
+    .map((issue) => {
+      const path = issue.path.join(".");
+      return path ? `${path}: ${issue.message}` : issue.message;
+    })
+    .join("; ");
 }

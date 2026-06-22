@@ -26,7 +26,8 @@ Use the published CLI through `npx` and pass runtime configuration through your 
         "ZENMONEY_API_BASE_URL": "https://api.zenmoney.ru/v8",
         "ZENMONEY_DEFAULT_RESULT_LIMIT": "100",
         "ZENMONEY_MAX_RESULT_LIMIT": "500",
-        "ZENMONEY_REQUEST_TIMEOUT_MS": "30000"
+        "ZENMONEY_REQUEST_TIMEOUT_MS": "30000",
+        "ZENMONEY_ENABLE_WRITE_TOOLS": "false"
       }
     }
   }
@@ -44,6 +45,7 @@ ZENMONEY_API_BASE_URL=https://api.zenmoney.ru/v8
 ZENMONEY_DEFAULT_RESULT_LIMIT=100
 ZENMONEY_MAX_RESULT_LIMIT=500
 ZENMONEY_REQUEST_TIMEOUT_MS=30000
+ZENMONEY_ENABLE_WRITE_TOOLS=false
 ```
 
 `ZENMONEY_DEFAULT_RESULT_LIMIT` and `ZENMONEY_MAX_RESULT_LIMIT` limit MCP responses from the in-memory snapshot. They do not limit ZenMoney API synchronization.
@@ -74,6 +76,65 @@ npm start
 - `zenmoney_list_merchants`
 - `zenmoney_list_budgets`
 - `zenmoney_suggest_transaction`
+
+## Optional Write Tools
+
+The server is read-only by default. Write tools are not registered unless you explicitly enable them at process startup.
+
+Enable write tools with a launch argument:
+
+```json
+{
+  "mcpServers": {
+    "zenmoney": {
+      "command": "npx",
+      "args": ["-y", "@nonnname/zenmoney-mcp", "--enable-write-tools"],
+      "env": {
+        "ZENMONEY_ACCESS_TOKEN": "paste-token-here"
+      }
+    }
+  }
+}
+```
+
+Or enable write tools with an environment variable:
+
+```json
+{
+  "env": {
+    "ZENMONEY_ACCESS_TOKEN": "paste-token-here",
+    "ZENMONEY_ENABLE_WRITE_TOOLS": "true"
+  }
+}
+```
+
+Write tools can create, update, and delete ZenMoney user entities except budgets. Update and delete tools require `expectedChanged`, which is the `changed` value returned by the read tools. If the entity changes remotely before the write, the server returns a conflict and does not send the mutation.
+
+Budget writes are not supported.
+
+Write tools registered only after opt-in:
+
+- `zenmoney_create_transaction`
+- `zenmoney_update_transaction`
+- `zenmoney_delete_transaction`
+- `zenmoney_create_expense`
+- `zenmoney_create_income`
+- `zenmoney_create_transfer`
+- `zenmoney_create_account`
+- `zenmoney_update_account`
+- `zenmoney_delete_account`
+- `zenmoney_create_tag`
+- `zenmoney_update_tag`
+- `zenmoney_delete_tag`
+- `zenmoney_create_merchant`
+- `zenmoney_update_merchant`
+- `zenmoney_delete_merchant`
+- `zenmoney_create_reminder`
+- `zenmoney_update_reminder`
+- `zenmoney_delete_reminder`
+- `zenmoney_create_reminder_marker`
+- `zenmoney_update_reminder_marker`
+- `zenmoney_delete_reminder_marker`
 
 ## Resources
 

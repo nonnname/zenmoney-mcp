@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+.npmrc
+*.tgz
+.DS_Store
+npm-debug.log*
+*.log
+docs/superpowers/

@@ -1,0 +1,250 @@
+import { describe, expect, it, vi } from "vitest";
+import { ZenMoneySnapshot } from "../src/zenmoney/snapshot.js";
+import { ZenMoneyWriteService } from "../src/zenmoney/write-service.js";
+import type { ZenMoneyDiff, ZenMoneyTransaction } from "../src/zenmoney/types.js";
+
+describe("ZenMoneyWriteService", () => {
+  it("creates an expense through queued pre-sync, diff, merge, and verification", async () => {
+    const { service, snapshot, diff, syncForWrite, queue } = createService();
+
+    const result = await service.createExpense({
+      accountId: "account-1",
+      amount: 12.5,
+      date: "2026-06-22",
+      tagIds: null,
+      merchantId: null,
+      payee: "Cafe",
+      comment: "Lunch"
+    });
+
+    expect(queue.run).toHaveBeenCalledTimes(1);
+    expect(syncForWrite).toHaveBeenCalledTimes(1);
+    expect(diff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentClientTimestamp: 1782122400,
+        serverTimestamp: 10,
+        transaction: [
+          expect.objectContaining({
+            id: "generated-id",
+            outcome: 12.5,
+            payee: "Cafe",
+            changed: 1782122400
+          })
+        ]
+      })
+    );
+    expect(snapshot.getTransaction("generated-id")).toMatchObject({ payee: "Cafe" });
+    expect(result).toMatchObject({
+      status: "applied",
+      entity: "transaction",
+      id: "generated-id",
+      operation: "create",
+      serverTimestampBefore: 10,
+      serverTimestampAfter: 11,
+      sentChanged: 1782122400,
+      snapshotChanged: 1782122400
+    });
+  });
+
+  it("uses the server timestamp produced by pre-sync for the write request", async () => {
+    const snapshot = initializedSnapshot();
+    const { service, diff } = createService({
+      snapshot,
+      syncForWrite: async () => {
+        snapshot.mergeDiff({ serverTimestamp: 12 });
+        return snapshot.getStatus();
+      }
+    });
+
+    const result = await service.createExpense({
+      accountId: "account-1",
+      amount: 10,
+      date: "2026-06-22",
+      tagIds: null,
+      merchantId: null,
+      payee: null,
+      comment: null
+    });
+
+    expect(diff.mock.calls[0]?.[0]).toMatchObject({ serverTimestamp: 12 });
+    expect(result).toMatchObject({ status: "applied", serverTimestampBefore: 12 });
+  });
+
+  it("aborts update when expectedChanged differs after pre-sync", async () => {
+    const snapshot = initializedSnapshotWithTransaction();
+    const { service, diff } = createService({
+      snapshot,
+      syncForWrite: async () => {
+        snapshot.mergeDiff({
+          serverTimestamp: 11,
+          transaction: [{ ...snapshot.getTransaction("tx-1")!, changed: 101, comment: "Remote" }]
+        });
+        return snapshot.getStatus();
+      }
+    });
+
+    const result = await service.updateTransaction({
+      id: "tx-1",
+      expectedChanged: 100,
+      patch: { comment: "Local" }
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      status: "conflict",
+      code: "pre_sync_conflict",
+      entity: "transaction",
+      id: "tx-1",
+      expectedChanged: 100,
+      actualChanged: 101,
+      message: "Entity changed remotely; reload it before retrying."
+    });
+  });
+
+  it("returns verification_failed when response does not confirm the write", async () => {
+    const { service, snapshot } = createService({
+      diff: async () => ({ serverTimestamp: 11, transaction: [] })
+    });
+
+    const result = await service.createExpense({
+      accountId: "account-1",
+      amount: 12.5,
+      date: "2026-06-22",
+      tagIds: null,
+      merchantId: null,
+      payee: "Cafe",
+      comment: null
+    });
+
+    expect(result).toMatchObject({
+      status: "conflict",
+      code: "verification_failed",
+      entity: "transaction",
+      id: "generated-id"
+    });
+    expect(snapshot.serverTimestamp).toBe(11);
+  });
+
+  it("soft-deletes transactions after expectedChanged validation", async () => {
+    const snapshot = initializedSnapshotWithTransaction();
+    const { service, snapshot: updatedSnapshot } = createService({ snapshot });
+
+    const result = await service.deleteTransaction({
+      id: "tx-1",
+      expectedChanged: 100
+    });
+
+    expect(updatedSnapshot.getTransaction("tx-1")).toMatchObject({
+      id: "tx-1",
+      changed: 1782122400,
+      deleted: true
+    });
+    expect(result).toMatchObject({
+      status: "applied",
+      entity: "transaction",
+      operation: "delete"
+    });
+  });
+
+  it("blocks unsafe account deletion when transactions reference it", async () => {
+    const snapshot = initializedSnapshotWithTransaction();
+    const { service, diff } = createService({ snapshot });
+
+    const result = await service.deleteAccount({
+      id: "account-1",
+      expectedChanged: 1
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "conflict",
+      code: "reference_conflict",
+      entity: "account",
+      id: "account-1"
+    });
+  });
+});
+
+function initializedSnapshot() {
+  const snapshot = new ZenMoneySnapshot({ defaultResultLimit: 100, maxResultLimit: 500 });
+  snapshot.mergeDiff({
+    serverTimestamp: 10,
+    user: [{ id: 1, currency: 840, parent: null, changed: 1 }],
+    instrument: [
+      { id: 840, title: "US Dollar", shortTitle: "USD", symbol: "$", rate: 1, changed: 1 }
+    ],
+    account: [{ id: "account-1", title: "Checking", instrument: 840, archive: false, changed: 1 }]
+  });
+  return snapshot;
+}
+
+function initializedSnapshotWithTransaction() {
+  const snapshot = initializedSnapshot();
+  snapshot.mergeDiff({
+    serverTimestamp: 10,
+    transaction: [
+      {
+        id: "tx-1",
+        changed: 100,
+        created: 90,
+        user: 1,
+        deleted: false,
+        incomeInstrument: 840,
+        incomeAccount: "account-1",
+        income: 0,
+        outcomeInstrument: 840,
+        outcomeAccount: "account-1",
+        outcome: 10,
+        tag: null,
+        merchant: null,
+        payee: "Cafe",
+        originalPayee: null,
+        comment: null,
+        date: "2026-06-01",
+        mcc: null,
+        reminderMarker: null,
+        opIncome: null,
+        opIncomeInstrument: null,
+        opOutcome: null,
+        opOutcomeInstrument: null,
+        latitude: null,
+        longitude: null
+      }
+    ]
+  });
+  return snapshot;
+}
+
+function createService(options: {
+  snapshot?: ZenMoneySnapshot;
+  now?: () => Date;
+  diff?: (request: Partial<ZenMoneyDiff> & { serverTimestamp: number }) => Promise<ZenMoneyDiff>;
+  syncForWrite?: () => Promise<unknown>;
+} = {}) {
+  const snapshot = options.snapshot ?? initializedSnapshot();
+  const diff = vi.fn(options.diff ?? (async (request) => ({
+    serverTimestamp: 11,
+    transaction: request.transaction as ZenMoneyTransaction[],
+    account: request.account as ZenMoneyDiff["account"],
+    tag: request.tag as ZenMoneyDiff["tag"],
+    merchant: request.merchant as ZenMoneyDiff["merchant"],
+    reminder: request.reminder as ZenMoneyDiff["reminder"],
+    reminderMarker: request.reminderMarker as ZenMoneyDiff["reminderMarker"],
+    deletion: request.deletion
+  })));
+  const syncForWrite = vi.fn(options.syncForWrite ?? (async () => snapshot.getStatus()));
+  const queue = {
+    run: vi.fn(async (operation: () => Promise<unknown>) => operation())
+  };
+
+  const service = new ZenMoneyWriteService({
+    snapshot,
+    client: { diff },
+    syncService: { syncForWrite },
+    operationQueue: queue,
+    now: options.now ?? (() => new Date("2026-06-22T10:00:00.000Z")),
+    randomId: () => "generated-id"
+  });
+
+  return { service, snapshot, diff, syncForWrite, queue };
+}

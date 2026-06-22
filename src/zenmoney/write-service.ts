@@ -1,0 +1,708 @@
+import { randomUUID } from "node:crypto";
+import type { ZenMoneySnapshot } from "./snapshot.js";
+import type {
+  ZenMoneyAccount,
+  ZenMoneyDiff,
+  ZenMoneyEntity,
+  ZenMoneyMerchant,
+  ZenMoneyReminder,
+  ZenMoneyReminderMarker,
+  ZenMoneyTag,
+  ZenMoneyTransaction
+} from "./types.js";
+import {
+  appliedWriteResult,
+  conflictWriteResult,
+  writeVerificationFailed,
+  type ConflictWriteResult,
+  type WriteEntityType,
+  type WriteOperation,
+  type WriteResult
+} from "./conflicts.js";
+import {
+  buildCreateAccount,
+  buildCreateExpense,
+  buildCreateIncome,
+  buildCreateMerchant,
+  buildCreateReminder,
+  buildCreateReminderMarker,
+  buildCreateTag,
+  buildCreateTransaction,
+  buildCreateTransfer,
+  buildDeleteRecord,
+  buildSoftDeleteTransaction,
+  buildUpdateAccount,
+  buildUpdateMerchant,
+  buildUpdateReminder,
+  buildUpdateReminderMarker,
+  buildUpdateTag,
+  buildUpdateTransaction,
+  type CreateExpenseInput,
+  type CreateIncomeInput,
+  type CreateTransactionInput,
+  type CreateTransferInput
+} from "./write-builders.js";
+
+export type WriteClientLike = {
+  diff(request: Partial<ZenMoneyDiff> & { serverTimestamp: number }): Promise<ZenMoneyDiff>;
+};
+
+export type WriteSyncServiceLike = {
+  syncForWrite(options?: { full?: boolean }): Promise<unknown>;
+};
+
+export type WriteQueueLike = {
+  run<T>(operation: () => Promise<T> | T): Promise<T>;
+};
+
+export type ZenMoneyWriteServiceOptions = {
+  snapshot: ZenMoneySnapshot;
+  client: WriteClientLike;
+  syncService: WriteSyncServiceLike;
+  operationQueue: WriteQueueLike;
+  now?: () => Date;
+  randomId?: () => string;
+};
+
+type ExistingEntity = ZenMoneyEntity & {
+  id: string;
+  state?: unknown;
+};
+
+type VerificationOutcome =
+  | { ok: true; snapshotChanged?: number }
+  | {
+      ok: false;
+      code?: "remote_won";
+      actualChanged?: number;
+      message?: string;
+    };
+
+type MutationSpec = {
+  entity: WriteEntityType;
+  operation: WriteOperation;
+  id: string;
+  expectedChanged?: number;
+  getExisting?: () => ExistingEntity | undefined;
+  isDeleted?: (entity: ExistingEntity) => boolean;
+  preflight?: () => ConflictWriteResult | undefined;
+  build: (changed: number) => Partial<ZenMoneyDiff>;
+  verify: (changed: number) => VerificationOutcome;
+};
+
+export class ZenMoneyWriteService {
+  private readonly snapshot: ZenMoneySnapshot;
+  private readonly client: WriteClientLike;
+  private readonly syncService: WriteSyncServiceLike;
+  private readonly operationQueue: WriteQueueLike;
+  private readonly now: () => Date;
+  private readonly randomId: () => string;
+
+  constructor(options: ZenMoneyWriteServiceOptions) {
+    this.snapshot = options.snapshot;
+    this.client = options.client;
+    this.syncService = options.syncService;
+    this.operationQueue = options.operationQueue;
+    this.now = options.now ?? (() => new Date());
+    this.randomId = options.randomId ?? randomUUID;
+  }
+
+  createTransaction(input: Record<string, unknown>): Promise<WriteResult> {
+    const id = this.resolveId(input);
+    return this.runMutation({
+      entity: "transaction",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        transaction: [
+          buildCreateTransaction(this.snapshot, {
+            ...input,
+            id,
+            changed
+          } as unknown as CreateTransactionInput)
+        ]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
+    });
+  }
+
+  createExpense(input: Omit<CreateExpenseInput, "id" | "changed">): Promise<WriteResult> {
+    const id = this.randomId();
+    return this.runMutation({
+      entity: "transaction",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        transaction: [buildCreateExpense(this.snapshot, { ...input, id, changed })]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
+    });
+  }
+
+  createIncome(input: Omit<CreateIncomeInput, "id" | "changed">): Promise<WriteResult> {
+    const id = this.randomId();
+    return this.runMutation({
+      entity: "transaction",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        transaction: [buildCreateIncome(this.snapshot, { ...input, id, changed })]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
+    });
+  }
+
+  createTransfer(input: Omit<CreateTransferInput, "id" | "changed">): Promise<WriteResult> {
+    const id = this.randomId();
+    return this.runMutation({
+      entity: "transaction",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        transaction: [buildCreateTransfer(this.snapshot, { ...input, id, changed })]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
+    });
+  }
+
+  updateTransaction(input: {
+    id: string;
+    expectedChanged: number;
+    patch: Record<string, unknown>;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "transaction",
+      operation: "update",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getTransaction(input.id),
+      isDeleted: (entity) => entity.deleted === true,
+      build: (changed) => ({
+        transaction: [
+          buildUpdateTransaction(this.snapshot.getTransaction(input.id)!, {
+            changed,
+            patch: input.patch
+          })
+        ]
+      }),
+      verify: (changed) =>
+        verifyChangedAndPatch(this.snapshot.getTransaction(input.id), changed, input.patch)
+    });
+  }
+
+  deleteTransaction(input: { id: string; expectedChanged: number }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "transaction",
+      operation: "delete",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getTransaction(input.id),
+      isDeleted: (entity) => entity.deleted === true,
+      build: (changed) => ({
+        transaction: [buildSoftDeleteTransaction(this.snapshot.getTransaction(input.id)!, changed)]
+      }),
+      verify: (changed) => {
+        const transaction = this.snapshot.getTransaction(input.id);
+        return transaction?.deleted === true
+          ? verifyChanged(transaction, changed)
+          : { ok: false };
+      }
+    });
+  }
+
+  createAccount(input: Record<string, unknown>): Promise<WriteResult> {
+    const id = this.resolveId(input);
+    return this.runMutation({
+      entity: "account",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        account: [buildCreateAccount(this.withEntityDefaults(input, id, changed) as ZenMoneyAccount)]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getAccount(id), changed)
+    });
+  }
+
+  updateAccount(input: {
+    id: string;
+    expectedChanged: number;
+    patch: Record<string, unknown>;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "account",
+      operation: "update",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getAccount(input.id),
+      build: (changed) => ({
+        account: [
+          buildUpdateAccount(this.snapshot.getAccount(input.id)!, {
+            changed,
+            patch: input.patch
+          })
+        ]
+      }),
+      verify: (changed) =>
+        verifyChangedAndPatch(this.snapshot.getAccount(input.id), changed, input.patch)
+    });
+  }
+
+  deleteAccount(input: { id: string; expectedChanged: number }): Promise<WriteResult> {
+    return this.runDeletion({
+      entity: "account",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getAccount(input.id),
+      preflight: () =>
+        this.snapshot.hasTransactionsForAccount(input.id)
+          ? referenceConflict(
+              "account",
+              input.id,
+              "Account is referenced by cached transactions; archive it or remove references before deleting."
+            )
+          : undefined,
+      verifyDeleted: () => !this.snapshot.getAccount(input.id)
+    });
+  }
+
+  createTag(input: Record<string, unknown>): Promise<WriteResult> {
+    const id = this.resolveId(input);
+    return this.runMutation({
+      entity: "tag",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        tag: [buildCreateTag(this.withEntityDefaults(input, id, changed) as ZenMoneyTag)]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getTag(id), changed)
+    });
+  }
+
+  updateTag(input: {
+    id: string;
+    expectedChanged: number;
+    patch: Record<string, unknown>;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "tag",
+      operation: "update",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getTag(input.id),
+      build: (changed) => ({
+        tag: [
+          buildUpdateTag(this.snapshot.getTag(input.id)!, {
+            changed,
+            patch: input.patch
+          })
+        ]
+      }),
+      verify: (changed) =>
+        verifyChangedAndPatch(this.snapshot.getTag(input.id), changed, input.patch)
+    });
+  }
+
+  deleteTag(input: { id: string; expectedChanged: number }): Promise<WriteResult> {
+    return this.runDeletion({
+      entity: "tag",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getTag(input.id),
+      preflight: () =>
+        this.snapshot.hasTransactionsForTag(input.id) || this.snapshot.hasChildTags(input.id)
+          ? referenceConflict(
+              "tag",
+              input.id,
+              "Tag is referenced by cached transactions or child tags; remove references before deleting."
+            )
+          : undefined,
+      verifyDeleted: () => !this.snapshot.getTag(input.id)
+    });
+  }
+
+  createMerchant(input: Record<string, unknown>): Promise<WriteResult> {
+    const id = this.resolveId(input);
+    return this.runMutation({
+      entity: "merchant",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        merchant: [
+          buildCreateMerchant(this.withEntityDefaults(input, id, changed) as ZenMoneyMerchant)
+        ]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getMerchant(id), changed)
+    });
+  }
+
+  updateMerchant(input: {
+    id: string;
+    expectedChanged: number;
+    patch: Record<string, unknown>;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "merchant",
+      operation: "update",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getMerchant(input.id),
+      build: (changed) => ({
+        merchant: [
+          buildUpdateMerchant(this.snapshot.getMerchant(input.id)!, {
+            changed,
+            patch: input.patch
+          })
+        ]
+      }),
+      verify: (changed) =>
+        verifyChangedAndPatch(this.snapshot.getMerchant(input.id), changed, input.patch)
+    });
+  }
+
+  deleteMerchant(input: { id: string; expectedChanged: number }): Promise<WriteResult> {
+    return this.runDeletion({
+      entity: "merchant",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getMerchant(input.id),
+      preflight: () =>
+        this.snapshot.hasTransactionsForMerchant(input.id) ||
+        this.snapshot.hasRemindersForMerchant(input.id)
+          ? referenceConflict(
+              "merchant",
+              input.id,
+              "Merchant is referenced by cached transactions or reminders; remove references before deleting."
+            )
+          : undefined,
+      verifyDeleted: () => !this.snapshot.getMerchant(input.id)
+    });
+  }
+
+  createReminder(input: Record<string, unknown>): Promise<WriteResult> {
+    const id = this.resolveId(input);
+    return this.runMutation({
+      entity: "reminder",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        reminder: [
+          buildCreateReminder(this.withEntityDefaults(input, id, changed) as ZenMoneyReminder)
+        ]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getReminder(id), changed)
+    });
+  }
+
+  updateReminder(input: {
+    id: string;
+    expectedChanged: number;
+    patch: Record<string, unknown>;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "reminder",
+      operation: "update",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getReminder(input.id),
+      build: (changed) => ({
+        reminder: [
+          buildUpdateReminder(this.snapshot.getReminder(input.id)!, {
+            changed,
+            patch: input.patch
+          })
+        ]
+      }),
+      verify: (changed) =>
+        verifyChangedAndPatch(this.snapshot.getReminder(input.id), changed, input.patch)
+    });
+  }
+
+  deleteReminder(input: { id: string; expectedChanged: number }): Promise<WriteResult> {
+    return this.runDeletion({
+      entity: "reminder",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getReminder(input.id),
+      verifyDeleted: () => !this.snapshot.getReminder(input.id)
+    });
+  }
+
+  createReminderMarker(input: Record<string, unknown>): Promise<WriteResult> {
+    const id = this.resolveId(input);
+    return this.runMutation({
+      entity: "reminderMarker",
+      operation: "create",
+      id,
+      build: (changed) => ({
+        reminderMarker: [
+          buildCreateReminderMarker(
+            this.withEntityDefaults(input, id, changed) as ZenMoneyReminderMarker
+          )
+        ]
+      }),
+      verify: (changed) => verifyChanged(this.snapshot.getReminderMarker(id), changed)
+    });
+  }
+
+  updateReminderMarker(input: {
+    id: string;
+    expectedChanged: number;
+    patch: Record<string, unknown>;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "reminderMarker",
+      operation: "update",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getReminderMarker(input.id),
+      isDeleted: (entity) => entity.state === "deleted",
+      build: (changed) => ({
+        reminderMarker: [
+          buildUpdateReminderMarker(this.snapshot.getReminderMarker(input.id)!, {
+            changed,
+            patch: input.patch
+          })
+        ]
+      }),
+      verify: (changed) =>
+        verifyChangedAndPatch(this.snapshot.getReminderMarker(input.id), changed, input.patch)
+    });
+  }
+
+  deleteReminderMarker(input: { id: string; expectedChanged: number }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: "reminderMarker",
+      operation: "delete",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: () => this.snapshot.getReminderMarker(input.id),
+      isDeleted: (entity) => entity.state === "deleted",
+      build: (changed) => ({
+        reminderMarker: [
+          buildUpdateReminderMarker(this.snapshot.getReminderMarker(input.id)!, {
+            changed,
+            patch: { state: "deleted" }
+          })
+        ]
+      }),
+      verify: (changed) => {
+        const marker = this.snapshot.getReminderMarker(input.id);
+        return marker?.state === "deleted" ? verifyChanged(marker, changed) : { ok: false };
+      }
+    });
+  }
+
+  private runDeletion(input: {
+    entity: WriteEntityType;
+    id: string;
+    expectedChanged: number;
+    getExisting: () => ExistingEntity | undefined;
+    preflight?: () => ConflictWriteResult | undefined;
+    verifyDeleted: () => boolean;
+  }): Promise<WriteResult> {
+    return this.runMutation({
+      entity: input.entity,
+      operation: "delete",
+      id: input.id,
+      expectedChanged: input.expectedChanged,
+      getExisting: input.getExisting,
+      preflight: input.preflight,
+      build: (changed) => ({
+        deletion: [
+          buildDeleteRecord(
+            input.entity,
+            input.id,
+            changed,
+            this.snapshot.getPrimaryUser()?.id
+          )
+        ]
+      }),
+      verify: (changed) => (input.verifyDeleted() ? { ok: true, snapshotChanged: changed } : { ok: false })
+    });
+  }
+
+  private runMutation(input: MutationSpec): Promise<WriteResult> {
+    return this.operationQueue.run(async () => {
+      if (!this.snapshot.getStatus().initialized) {
+        return conflictWriteResult({
+          code: "cache_not_initialized",
+          entity: input.entity,
+          id: input.id,
+          message: "ZenMoney cache is not initialized; run zenmoney_sync before writing."
+        });
+      }
+
+      await this.syncService.syncForWrite({ full: false });
+
+      const serverTimestampBefore = this.snapshot.serverTimestamp ?? 0;
+      const changed = this.currentTimestamp();
+      const conflict = this.preflightConflict(input);
+      if (conflict) {
+        return conflict;
+      }
+
+      let diff: Partial<ZenMoneyDiff>;
+      try {
+        diff = input.build(changed);
+      } catch (error) {
+        return conflictWriteResult({
+          code: "validation_failed",
+          entity: input.entity,
+          id: input.id,
+          message: error instanceof Error ? error.message : "Write input validation failed."
+        });
+      }
+
+      const response = await this.client.diff({
+        currentClientTimestamp: changed,
+        serverTimestamp: serverTimestampBefore,
+        ...diff
+      });
+      this.snapshot.mergeDiff(response, this.now());
+
+      const verification = input.verify(changed);
+      if (!verification.ok) {
+        if (verification.code === "remote_won") {
+          return conflictWriteResult({
+            code: "remote_won",
+            entity: input.entity,
+            id: input.id,
+            ...(verification.actualChanged === undefined
+              ? {}
+              : { actualChanged: verification.actualChanged }),
+            message:
+              verification.message ??
+              "Remote version won; reload the entity before retrying."
+          });
+        }
+
+        return writeVerificationFailed(input.entity, input.id);
+      }
+
+      return appliedWriteResult({
+        entity: input.entity,
+        id: input.id,
+        operation: input.operation,
+        serverTimestampBefore,
+        serverTimestampAfter: this.snapshot.serverTimestamp ?? serverTimestampBefore,
+        sentChanged: changed,
+        ...(verification.snapshotChanged === undefined
+          ? {}
+          : { snapshotChanged: verification.snapshotChanged })
+      });
+    });
+  }
+
+  private preflightConflict(input: MutationSpec): ConflictWriteResult | undefined {
+    if (input.expectedChanged !== undefined) {
+      const existing = input.getExisting?.();
+      if (!existing || input.isDeleted?.(existing) === true || existing.deleted === true) {
+        return conflictWriteResult({
+          code: "deleted_remotely",
+          entity: input.entity,
+          id: input.id,
+          expectedChanged: input.expectedChanged,
+          message: "Entity was deleted remotely; reload before retrying."
+        });
+      }
+
+      const actualChanged = asNumber(existing.changed);
+      if (actualChanged !== input.expectedChanged) {
+        return conflictWriteResult({
+          code: "pre_sync_conflict",
+          entity: input.entity,
+          id: input.id,
+          expectedChanged: input.expectedChanged,
+          ...(actualChanged === undefined ? {} : { actualChanged }),
+          message: "Entity changed remotely; reload it before retrying."
+        });
+      }
+    }
+
+    return input.preflight?.();
+  }
+
+  private resolveId(input: Record<string, unknown>): string {
+    return typeof input.id === "string" && input.id ? input.id : this.randomId();
+  }
+
+  private withEntityDefaults(
+    input: Record<string, unknown>,
+    id: string,
+    changed: number
+  ): Record<string, unknown> {
+    return {
+      ...("user" in input ? {} : { user: this.snapshot.getPrimaryUser()?.id }),
+      ...input,
+      id,
+      changed
+    };
+  }
+
+  private currentTimestamp(): number {
+    return Math.floor(this.now().getTime() / 1000);
+  }
+}
+
+function verifyChanged(
+  entity: (ZenMoneyEntity & { id: string }) | undefined,
+  changed: number
+): VerificationOutcome {
+  if (!entity) {
+    return { ok: false };
+  }
+
+  const actualChanged = asNumber(entity.changed);
+  if (actualChanged === changed) {
+    return { ok: true, snapshotChanged: actualChanged };
+  }
+
+  if (actualChanged !== undefined && actualChanged > changed) {
+    return {
+      ok: false,
+      code: "remote_won",
+      actualChanged,
+      message: "Remote version won; reload the entity before retrying."
+    };
+  }
+
+  return { ok: false };
+}
+
+function verifyChangedAndPatch(
+  entity: (ZenMoneyEntity & { id: string }) | undefined,
+  changed: number,
+  patch: Record<string, unknown>
+): VerificationOutcome {
+  const changedVerification = verifyChanged(entity, changed);
+  if (!changedVerification.ok) {
+    return changedVerification;
+  }
+
+  return entity && matchesPatch(entity, patch) ? changedVerification : { ok: false };
+}
+
+function matchesPatch(entity: Record<string, unknown>, patch: Record<string, unknown>): boolean {
+  return Object.entries(patch).every(([key, value]) => sameJsonValue(entity[key], value));
+}
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === "number" ? value : undefined;
+}
+
+function referenceConflict(
+  entity: WriteEntityType,
+  id: string,
+  message: string
+): ConflictWriteResult {
+  return conflictWriteResult({
+    code: "reference_conflict",
+    entity,
+    id,
+    message
+  });
+}

@@ -47,6 +47,7 @@ export function createZenMoneyMcpServer(options: CreateServerOptions): ZenMoneyR
 
   const client = new ZenMoneyClient({
     accessToken: options.config.accessToken,
+    allowMutatingDiff: options.config.writeToolsEnabled,
     baseUrl: options.config.apiBaseUrl,
     requestTimeoutMs: options.config.requestTimeoutMs,
     fetch: options.fetch

@@ -11,10 +11,19 @@ export type FetchLike = (
 
 export type ZenMoneyClientOptions = {
   accessToken?: string;
+  allowMutatingDiff?: boolean;
   baseUrl: string;
   requestTimeoutMs: number;
   fetch?: FetchLike;
 };
+
+const READONLY_DIFF_REQUEST_KEYS = new Set([
+  "currentClientTimestamp",
+  "serverTimestamp"
+]);
+
+const READONLY_DIFF_MUTATION_ERROR =
+  "ZenMoney diff mutations are disabled in readonly mode";
 
 export class ZenMoneyApiError extends Error {
   constructor(
@@ -29,18 +38,24 @@ export class ZenMoneyApiError extends Error {
 
 export class ZenMoneyClient {
   private readonly accessToken?: string;
+  private readonly allowMutatingDiff: boolean;
   private readonly baseUrl: string;
   private readonly requestTimeoutMs: number;
   private readonly fetch: FetchLike;
 
   constructor(options: ZenMoneyClientOptions) {
     this.accessToken = options.accessToken;
+    this.allowMutatingDiff = options.allowMutatingDiff ?? false;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.requestTimeoutMs = options.requestTimeoutMs;
     this.fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
   async diff(request: Partial<ZenMoneyDiff> & { serverTimestamp: number }): Promise<ZenMoneyDiff> {
+    if (!this.allowMutatingDiff) {
+      assertReadonlyDiffRequest(request);
+    }
+
     return this.postJson<ZenMoneyDiff>("/diff/", request);
   }
 
@@ -105,4 +120,14 @@ export class ZenMoneyClient {
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
+}
+
+function assertReadonlyDiffRequest(
+  request: Partial<ZenMoneyDiff> & { serverTimestamp: number }
+): void {
+  for (const key of Object.keys(request)) {
+    if (!READONLY_DIFF_REQUEST_KEYS.has(key)) {
+      throw new ZenMoneyApiError(READONLY_DIFF_MUTATION_ERROR);
+    }
+  }
 }

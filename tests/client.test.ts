@@ -36,6 +36,68 @@ describe("ZenMoneyClient", () => {
     });
   });
 
+  it("rejects readonly diff requests with transaction payloads before fetch", async () => {
+    const fetch = vi.fn<FetchLike>();
+    const client = new ZenMoneyClient({
+      accessToken: "secret-token",
+      baseUrl: "https://api.example/v8",
+      fetch,
+      requestTimeoutMs: 1000
+    });
+
+    await expect(
+      client.diff({
+        serverTimestamp: 0,
+        transaction: [{ id: "tx-1" }]
+      })
+    ).rejects.toThrow("ZenMoney diff mutations are disabled in readonly mode");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("rejects readonly diff requests with deletion payloads before fetch", async () => {
+    const fetch = vi.fn<FetchLike>();
+    const client = new ZenMoneyClient({
+      accessToken: "secret-token",
+      baseUrl: "https://api.example/v8",
+      fetch,
+      requestTimeoutMs: 1000
+    });
+
+    await expect(
+      client.diff({
+        serverTimestamp: 0,
+        deletion: [{ id: "account-1", object: "account" }]
+      })
+    ).rejects.toThrow("ZenMoney diff mutations are disabled in readonly mode");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("allows mutation diff requests when mutating diff is enabled", async () => {
+    const fetch = vi.fn<FetchLike>().mockResolvedValue(jsonResponse({ serverTimestamp: 42 }));
+    const client = new ZenMoneyClient({
+      accessToken: "secret-token",
+      allowMutatingDiff: true,
+      baseUrl: "https://api.example/v8",
+      fetch,
+      requestTimeoutMs: 1000
+    });
+
+    await client.diff({
+      currentClientTimestamp: 10,
+      serverTimestamp: 0,
+      transaction: [{ id: "tx-1" }]
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[1]?.body).toBe(
+      JSON.stringify({
+        currentClientTimestamp: 10,
+        serverTimestamp: 0,
+        transaction: [{ id: "tx-1" }]
+      })
+    );
+  });
+
   it("posts suggest requests", async () => {
     const fetch = vi
       .fn<FetchLike>()

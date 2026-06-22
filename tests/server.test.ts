@@ -33,6 +33,27 @@ describe("server wiring", () => {
     expect(toolNames.some((name) => String(name).startsWith("zenmoney_delete_"))).toBe(false);
   });
 
+  it("creates a readonly client by default and sync sends no mutation fields", async () => {
+    const server = fakeServer();
+    const fetch = vi.fn().mockResolvedValue(jsonResponse({ serverTimestamp: 42 }));
+
+    const runtime = createZenMoneyMcpServer({
+      config: { ...testConfig(), writeToolsEnabled: false },
+      server,
+      fetch
+    });
+
+    await runtime.syncService.sync({ full: true });
+
+    const toolNames = server.registerTool.mock.calls.map((call) => call[0]);
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_create_"))).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(Object.keys(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).sort()).toEqual([
+      "currentClientTimestamp",
+      "serverTimestamp"
+    ]);
+  });
+
   it("registers write tools when opt-in is enabled", () => {
     const server = fakeServer();
 
@@ -48,6 +69,22 @@ describe("server wiring", () => {
     expect(server.registerTool.mock.calls.map((call) => call[0])).toContain(
       "zenmoney_delete_reminder_marker"
     );
+  });
+
+  it("creates a mutating diff client when write tools are enabled", async () => {
+    const fetch = vi.fn().mockResolvedValue(jsonResponse({ serverTimestamp: 42 }));
+    const runtime = createZenMoneyMcpServer({
+      config: { ...testConfig(), writeToolsEnabled: true },
+      server: fakeServer(),
+      fetch
+    });
+
+    await runtime.client.diff({
+      serverTimestamp: 0,
+      transaction: [{ id: "tx-1" }]
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("runs startup sync before connecting transport", async () => {
@@ -107,4 +144,11 @@ function testConfig(): ZenMoneyConfig {
     requestTimeoutMs: 1000,
     writeToolsEnabled: false
   };
+}
+
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" }
+  });
 }

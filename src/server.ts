@@ -9,6 +9,7 @@ import {
 } from "./mcp/resources.js";
 import { createZenMoneyToolHandlers, registerZenMoneyTools } from "./mcp/tools.js";
 import { ZenMoneyClient, type FetchLike } from "./zenmoney/client.js";
+import { ZenMoneyOperationQueue } from "./zenmoney/operation-queue.js";
 import { ZenMoneySnapshot } from "./zenmoney/snapshot.js";
 import { ZenMoneySyncService } from "./zenmoney/sync.js";
 
@@ -49,10 +50,12 @@ export function createZenMoneyMcpServer(options: CreateServerOptions): ZenMoneyR
     defaultResultLimit: options.config.defaultResultLimit,
     maxResultLimit: options.config.maxResultLimit
   });
+  const operationQueue = new ZenMoneyOperationQueue();
   const syncService = new ZenMoneySyncService({
     client,
     snapshot,
-    syncOnStart: options.config.syncOnStart
+    syncOnStart: options.config.syncOnStart,
+    operationQueue
   });
 
   const toolHandlers = createZenMoneyToolHandlers({

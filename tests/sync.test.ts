@@ -61,6 +61,34 @@ describe("ZenMoneySyncService", () => {
     expect(diff).not.toHaveBeenCalled();
   });
 
+  it("serializes manual sync through the operation queue", async () => {
+    const events: string[] = [];
+    const queue = {
+      run: vi.fn(async (operation: () => Promise<unknown>) => {
+        events.push("queued");
+        return operation();
+      })
+    };
+    const snapshot = createSnapshot();
+    const client = {
+      diff: vi.fn(async () => {
+        events.push("diff");
+        return { serverTimestamp: 1 };
+      })
+    };
+    const service = new ZenMoneySyncService({
+      client,
+      snapshot,
+      syncOnStart: false,
+      operationQueue: queue
+    });
+
+    await service.sync();
+
+    expect(events).toEqual(["queued", "diff"]);
+    expect(queue.run).toHaveBeenCalledTimes(1);
+  });
+
   it("startup sync records sanitized failures without throwing", async () => {
     const diff = vi
       .fn()
@@ -88,10 +116,7 @@ function createService(
   diff: (request: Partial<ZenMoneyDiff> & { serverTimestamp: number }) => Promise<ZenMoneyDiff>,
   options: { syncOnStart?: boolean } = {}
 ) {
-  const snapshot = new ZenMoneySnapshot({
-    defaultResultLimit: 100,
-    maxResultLimit: 500
-  });
+  const snapshot = createSnapshot();
 
   return new ZenMoneySyncService({
     client: { diff },
@@ -99,4 +124,13 @@ function createService(
     syncOnStart: options.syncOnStart ?? true,
     now: () => new Date(17600000 * 1000)
   });
+}
+
+function createSnapshot() {
+  const snapshot = new ZenMoneySnapshot({
+    defaultResultLimit: 100,
+    maxResultLimit: 500
+  });
+
+  return snapshot;
 }

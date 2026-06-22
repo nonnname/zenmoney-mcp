@@ -1,12 +1,17 @@
 import type {
   ZenMoneyAccount,
   ZenMoneyBudget,
+  ZenMoneyCompany,
   ZenMoneyDeletion,
   ZenMoneyDiff,
   ZenMoneyEntity,
+  ZenMoneyInstrument,
   ZenMoneyMerchant,
+  ZenMoneyReminder,
+  ZenMoneyReminderMarker,
   ZenMoneyTag,
-  ZenMoneyTransaction
+  ZenMoneyTransaction,
+  ZenMoneyUser
 } from "./types.js";
 
 export type SnapshotOptions = {
@@ -45,6 +50,11 @@ export class ZenMoneySnapshot {
   private readonly tags = new Map<string, ZenMoneyTag>();
   private readonly merchants = new Map<string, ZenMoneyMerchant>();
   private readonly budgets = new Map<string, ZenMoneyBudget>();
+  private readonly instruments = new Map<string, ZenMoneyInstrument>();
+  private readonly companies = new Map<string, ZenMoneyCompany>();
+  private readonly users = new Map<string, ZenMoneyUser>();
+  private readonly reminders = new Map<string, ZenMoneyReminder>();
+  private readonly reminderMarkers = new Map<string, ZenMoneyReminderMarker>();
   private readonly entities = new Map<string, Map<string, ZenMoneyEntity>>();
   private initialized = false;
   private serverTimestampValue: number | undefined;
@@ -59,11 +69,11 @@ export class ZenMoneySnapshot {
     this.mergeEntityArray(this.tags, diff.tag);
     this.mergeEntityArray(this.merchants, diff.merchant);
     this.mergeBudgets(diff.budget);
-    this.mergeGeneric("instrument", diff.instrument);
-    this.mergeGeneric("company", diff.company);
-    this.mergeGeneric("user", diff.user);
-    this.mergeGeneric("reminder", diff.reminder);
-    this.mergeGeneric("reminderMarker", diff.reminderMarker);
+    this.mergeEntityArray(this.instruments, diff.instrument);
+    this.mergeEntityArray(this.companies, diff.company);
+    this.mergeEntityArray(this.users, diff.user);
+    this.mergeEntityArray(this.reminders, diff.reminder);
+    this.mergeEntityArray(this.reminderMarkers, diff.reminderMarker);
     this.applyDeletions(diff.deletion);
 
     this.initialized = true;
@@ -105,6 +115,27 @@ export class ZenMoneySnapshot {
     );
   }
 
+  getAccount(id: string): ZenMoneyAccount | undefined {
+    return this.accounts.get(id);
+  }
+
+  getInstrument(id: number): ZenMoneyInstrument | undefined {
+    return this.instruments.get(String(id));
+  }
+
+  getCompany(id: number): ZenMoneyCompany | undefined {
+    return this.companies.get(String(id));
+  }
+
+  getUser(id: number): ZenMoneyUser | undefined {
+    return this.users.get(String(id));
+  }
+
+  getPrimaryUser(): ZenMoneyUser | undefined {
+    const users = Array.from(this.users.values());
+    return users.find((user) => user.parent === null) ?? users[0];
+  }
+
   listTransactions(filters: TransactionFilters = {}): ZenMoneyTransaction[] {
     const limit = this.normalizeLimit(filters.limit);
     return Array.from(this.transactions.values())
@@ -123,6 +154,10 @@ export class ZenMoneySnapshot {
     );
   }
 
+  getTag(id: string): ZenMoneyTag | undefined {
+    return this.tags.get(id);
+  }
+
   listMerchants(options: { query?: string; limit?: number } = {}): ZenMoneyMerchant[] {
     const query = options.query?.trim().toLowerCase();
     return Array.from(this.merchants.values())
@@ -130,10 +165,50 @@ export class ZenMoneySnapshot {
       .slice(0, this.normalizeLimit(options.limit));
   }
 
+  getMerchant(id: string): ZenMoneyMerchant | undefined {
+    return this.merchants.get(id);
+  }
+
   listBudgets(options: { month?: string } = {}): ZenMoneyBudget[] {
     return Array.from(this.budgets.values()).filter(
       (budget) => !options.month || budget.date?.startsWith(options.month)
     );
+  }
+
+  getReminder(id: string): ZenMoneyReminder | undefined {
+    return this.reminders.get(id);
+  }
+
+  getReminderMarker(id: string): ZenMoneyReminderMarker | undefined {
+    return this.reminderMarkers.get(id);
+  }
+
+  hasTransactionsForAccount(id: string): boolean {
+    return Array.from(this.transactions.values()).some(
+      (transaction) =>
+        !transaction.deleted &&
+        (transaction.incomeAccount === id || transaction.outcomeAccount === id)
+    );
+  }
+
+  hasTransactionsForTag(id: string): boolean {
+    return Array.from(this.transactions.values()).some(
+      (transaction) => !transaction.deleted && (transaction.tag ?? []).includes(id)
+    );
+  }
+
+  hasChildTags(id: string): boolean {
+    return Array.from(this.tags.values()).some((tag) => tag.parent === id);
+  }
+
+  hasTransactionsForMerchant(id: string): boolean {
+    return Array.from(this.transactions.values()).some(
+      (transaction) => !transaction.deleted && transaction.merchant === id
+    );
+  }
+
+  hasRemindersForMerchant(id: string): boolean {
+    return Array.from(this.reminders.values()).some((reminder) => reminder.merchant === id);
   }
 
   private mergeEntityArray<T extends ZenMoneyEntity>(
@@ -183,6 +258,21 @@ export class ZenMoneySnapshot {
           break;
         case "budget":
           this.budgets.delete(id);
+          break;
+        case "instrument":
+          this.instruments.delete(id);
+          break;
+        case "company":
+          this.companies.delete(id);
+          break;
+        case "user":
+          this.users.delete(id);
+          break;
+        case "reminder":
+          this.reminders.delete(id);
+          break;
+        case "reminderMarker":
+          this.reminderMarkers.delete(id);
           break;
         default:
           this.entities.get(deletion.object)?.delete(id);

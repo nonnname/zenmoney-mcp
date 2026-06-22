@@ -1,0 +1,57 @@
+{
+  "name": "@nonnname/zenmoney-mcp",
+  "version": "0.1.0",
+  "description": "Read-only MCP server for ZenMoney with memory-only caching.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "zenmoney",
+    "finance",
+    "personal-finance",
+    "readonly"
+  ],
+  "homepage": "https://github.com/nonnname/zenmoney-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/nonnname/zenmoney-mcp/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nonnname/zenmoney-mcp.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE",
+    ".env.example",
+    "mcp-config.example.json"
+  ],
+  "bin": {
+    "zenmoney-mcp": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/index.ts",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test",
+    "start": "node dist/index.js",
+    "test": "vitest run"
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "dotenv": "^16.4.7",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

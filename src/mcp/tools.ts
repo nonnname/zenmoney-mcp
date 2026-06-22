@@ -20,6 +20,7 @@ export type ZenMoneyToolDependencies = {
   syncService: SyncServiceLike;
   snapshot: ZenMoneySnapshot;
   suggest(request: ZenMoneySuggestRequest): Promise<ZenMoneySuggestResponse>;
+  writeToolsEnabled?: boolean;
 };
 
 export type ZenMoneyToolHandlers = ReturnType<typeof createZenMoneyToolHandlers>;
@@ -32,7 +33,10 @@ export function createZenMoneyToolHandlers(dependencies: ZenMoneyToolDependencie
       asToolResult(() => syncService.sync({ full: args.full ?? false })),
 
     zenmoney_cache_status: (_args: Record<string, never>): Promise<JsonToolResult> =>
-      asToolResult(() => syncService.getStatus()),
+      asToolResult(() => ({
+        ...syncService.getStatus(),
+        writeToolsEnabled: dependencies.writeToolsEnabled ?? false
+      })),
 
     zenmoney_list_accounts: (args: { includeArchived?: boolean }): Promise<JsonToolResult> =>
       asToolResult(() => {

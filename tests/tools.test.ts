@@ -42,6 +42,23 @@ describe("ZenMoney tool handlers", () => {
     expect(readJson(result)).toMatchObject({ initialized: false });
   });
 
+  it("cache status includes write tool capability", async () => {
+    const snapshot = createSnapshot();
+    const handlers = createZenMoneyToolHandlers({
+      syncService: { sync: vi.fn(), getStatus: () => snapshot.getStatus() },
+      snapshot,
+      suggest: vi.fn(),
+      writeToolsEnabled: true
+    });
+
+    const result = await handlers.zenmoney_cache_status({});
+
+    expect(readJson(result)).toMatchObject({
+      initialized: false,
+      writeToolsEnabled: true
+    });
+  });
+
   it("returns data from initialized memory snapshot", async () => {
     const snapshot = createInitializedSnapshot();
     const handlers = createZenMoneyToolHandlers({

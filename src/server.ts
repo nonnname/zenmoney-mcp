@@ -66,7 +66,8 @@ export function createZenMoneyMcpServer(options: CreateServerOptions): ZenMoneyR
   const toolHandlers = createZenMoneyToolHandlers({
     syncService,
     snapshot,
-    suggest: (request) => client.suggest(request)
+    suggest: (request) => client.suggest(request),
+    writeToolsEnabled: options.config.writeToolsEnabled
   });
 
   registerZenMoneyTools(server, toolHandlers);

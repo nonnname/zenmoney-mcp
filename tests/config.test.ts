@@ -11,6 +11,7 @@ describe("loadConfig", () => {
     expect(config.defaultResultLimit).toBe(100);
     expect(config.maxResultLimit).toBe(500);
     expect(config.requestTimeoutMs).toBe(30000);
+    expect(config.writeToolsEnabled).toBe(false);
   });
 
   it("parses all supported environment variables", () => {
@@ -29,8 +30,29 @@ describe("loadConfig", () => {
       apiBaseUrl: "https://example.test/api",
       defaultResultLimit: 25,
       maxResultLimit: 50,
-      requestTimeoutMs: 1500
+      requestTimeoutMs: 1500,
+      writeToolsEnabled: false
     });
+  });
+
+  it("enables write tools through environment", () => {
+    const config = loadConfig({
+      ZENMONEY_ENABLE_WRITE_TOOLS: "true"
+    });
+
+    expect(config.writeToolsEnabled).toBe(true);
+  });
+
+  it("enables write tools through launch args", () => {
+    const config = loadConfig({}, ["--enable-write-tools"]);
+
+    expect(config.writeToolsEnabled).toBe(true);
+  });
+
+  it("rejects an invalid write tools boolean", () => {
+    expect(() =>
+      loadConfig({ ZENMONEY_ENABLE_WRITE_TOOLS: "yes" })
+    ).toThrow("ZENMONEY_ENABLE_WRITE_TOOLS must be true or false");
   });
 
   it("rejects an invalid boolean", () => {

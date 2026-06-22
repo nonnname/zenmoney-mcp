@@ -7,6 +7,7 @@ export type ZenMoneyConfig = {
   defaultResultLimit: number;
   maxResultLimit: number;
   requestTimeoutMs: number;
+  writeToolsEnabled: boolean;
 };
 
 export type Env = Record<string, string | undefined>;
@@ -16,7 +17,10 @@ const DEFAULT_RESULT_LIMIT = 100;
 const MAX_RESULT_LIMIT = 500;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
 
-export function loadConfig(env: Env = process.env): ZenMoneyConfig {
+export function loadConfig(
+  env: Env = process.env,
+  argv: readonly string[] = []
+): ZenMoneyConfig {
   const defaultResultLimit = parsePositiveInteger(
     "ZENMONEY_DEFAULT_RESULT_LIMIT",
     env.ZENMONEY_DEFAULT_RESULT_LIMIT,
@@ -52,13 +56,21 @@ export function loadConfig(env: Env = process.env): ZenMoneyConfig {
       "ZENMONEY_REQUEST_TIMEOUT_MS",
       env.ZENMONEY_REQUEST_TIMEOUT_MS,
       DEFAULT_REQUEST_TIMEOUT_MS
-    )
+    ),
+    writeToolsEnabled:
+      parseBoolean(
+        "ZENMONEY_ENABLE_WRITE_TOOLS",
+        env.ZENMONEY_ENABLE_WRITE_TOOLS,
+        false
+      ) || argv.includes("--enable-write-tools")
   };
 }
 
-export function loadConfigFromEnvironment(): ZenMoneyConfig {
+export function loadConfigFromEnvironment(
+  argv: readonly string[] = process.argv.slice(2)
+): ZenMoneyConfig {
   loadDotEnv();
-  return loadConfig(process.env);
+  return loadConfig(process.env, argv);
 }
 
 function normalizeOptionalString(value: string | undefined): string | undefined {

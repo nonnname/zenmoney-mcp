@@ -71,6 +71,7 @@ function testConfig(): ZenMoneyConfig {
     apiBaseUrl: "https://api.example/v8",
     defaultResultLimit: 100,
     maxResultLimit: 500,
-    requestTimeoutMs: 1000
+    requestTimeoutMs: 1000,
+    writeToolsEnabled: false
   };
 }

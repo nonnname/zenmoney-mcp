@@ -113,13 +113,14 @@ export class ZenMoneyWriteService {
       entity: "transaction",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getTransaction(id),
       build: (changed) => ({
         transaction: [
-          buildCreateTransaction(this.snapshot, {
+          buildCreateTransaction(this.snapshot, this.validateTransactionFields({
             ...input,
             id,
             changed
-          } as unknown as CreateTransactionInput)
+          }) as unknown as CreateTransactionInput)
         ]
       }),
       verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
@@ -132,8 +133,14 @@ export class ZenMoneyWriteService {
       entity: "transaction",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getTransaction(id),
       build: (changed) => ({
-        transaction: [buildCreateExpense(this.snapshot, { ...input, id, changed })]
+        transaction: [
+          buildCreateExpense(
+            this.snapshot,
+            this.validateExpenseFields({ ...input, id, changed })
+          )
+        ]
       }),
       verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
     });
@@ -145,8 +152,14 @@ export class ZenMoneyWriteService {
       entity: "transaction",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getTransaction(id),
       build: (changed) => ({
-        transaction: [buildCreateIncome(this.snapshot, { ...input, id, changed })]
+        transaction: [
+          buildCreateIncome(
+            this.snapshot,
+            this.validateExpenseFields({ ...input, id, changed })
+          )
+        ]
       }),
       verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
     });
@@ -158,8 +171,14 @@ export class ZenMoneyWriteService {
       entity: "transaction",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getTransaction(id),
       build: (changed) => ({
-        transaction: [buildCreateTransfer(this.snapshot, { ...input, id, changed })]
+        transaction: [
+          buildCreateTransfer(
+            this.snapshot,
+            this.validateTransferFields({ ...input, id, changed })
+          )
+        ]
       }),
       verify: (changed) => verifyChanged(this.snapshot.getTransaction(id), changed)
     });
@@ -181,7 +200,7 @@ export class ZenMoneyWriteService {
         transaction: [
           buildUpdateTransaction(this.snapshot.getTransaction(input.id)!, {
             changed,
-            patch: input.patch
+            patch: this.validateTransactionFields(input.patch)
           })
         ]
       }),
@@ -216,6 +235,7 @@ export class ZenMoneyWriteService {
       entity: "account",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getAccount(id),
       build: (changed) => ({
         account: [buildCreateAccount(this.withEntityDefaults(input, id, changed) as ZenMoneyAccount)]
       }),
@@ -271,6 +291,7 @@ export class ZenMoneyWriteService {
       entity: "tag",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getTag(id),
       build: (changed) => ({
         tag: [buildCreateTag(this.withEntityDefaults(input, id, changed) as ZenMoneyTag)]
       }),
@@ -326,6 +347,7 @@ export class ZenMoneyWriteService {
       entity: "merchant",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getMerchant(id),
       build: (changed) => ({
         merchant: [
           buildCreateMerchant(this.withEntityDefaults(input, id, changed) as ZenMoneyMerchant)
@@ -384,9 +406,14 @@ export class ZenMoneyWriteService {
       entity: "reminder",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getReminder(id),
       build: (changed) => ({
         reminder: [
-          buildCreateReminder(this.withEntityDefaults(input, id, changed) as ZenMoneyReminder)
+          buildCreateReminder(
+            this.validateReminderFields(
+              this.withEntityDefaults(input, id, changed)
+            ) as ZenMoneyReminder
+          )
         ]
       }),
       verify: (changed) => verifyChanged(this.snapshot.getReminder(id), changed)
@@ -408,7 +435,7 @@ export class ZenMoneyWriteService {
         reminder: [
           buildUpdateReminder(this.snapshot.getReminder(input.id)!, {
             changed,
-            patch: input.patch
+            patch: this.validateReminderFields(input.patch)
           })
         ]
       }),
@@ -433,10 +460,13 @@ export class ZenMoneyWriteService {
       entity: "reminderMarker",
       operation: "create",
       id,
+      getExisting: () => this.snapshot.getReminderMarker(id),
       build: (changed) => ({
         reminderMarker: [
           buildCreateReminderMarker(
-            this.withEntityDefaults(input, id, changed) as ZenMoneyReminderMarker
+            this.validateReminderMarkerFields(
+              this.withEntityDefaults(input, id, changed)
+            ) as ZenMoneyReminderMarker
           )
         ]
       }),
@@ -460,7 +490,7 @@ export class ZenMoneyWriteService {
         reminderMarker: [
           buildUpdateReminderMarker(this.snapshot.getReminderMarker(input.id)!, {
             changed,
-            patch: input.patch
+            patch: this.validateReminderMarkerFields(input.patch)
           })
         ]
       }),
@@ -594,6 +624,30 @@ export class ZenMoneyWriteService {
   }
 
   private preflightConflict(input: MutationSpec): ConflictWriteResult | undefined {
+    if (input.operation !== "create" && !isValidExpectedChanged(input.expectedChanged)) {
+      return conflictWriteResult({
+        code: "expected_changed_mismatch",
+        entity: input.entity,
+        id: input.id,
+        message: "expectedChanged is required for update and delete operations."
+      });
+    }
+
+    if (input.operation === "create") {
+      const existing = input.getExisting?.();
+      if (existing && existing.deleted !== true && input.isDeleted?.(existing) !== true) {
+        return conflictWriteResult({
+          code: "expected_changed_mismatch",
+          entity: input.entity,
+          id: input.id,
+          ...(asNumber(existing.changed) === undefined
+            ? {}
+            : { actualChanged: asNumber(existing.changed) }),
+          message: "Entity already exists; reload it and use update with expectedChanged."
+        });
+      }
+    }
+
     if (input.expectedChanged !== undefined) {
       const existing = input.getExisting?.();
       if (!existing || input.isDeleted?.(existing) === true || existing.deleted === true) {
@@ -641,6 +695,108 @@ export class ZenMoneyWriteService {
 
   private currentTimestamp(): number {
     return Math.floor(this.now().getTime() / 1000);
+  }
+
+  private validateExpenseFields<T extends CreateExpenseInput>(input: T): T {
+    this.validateDate(input.date);
+    validateAmount("amount", input.amount);
+    this.requireAccountReference(input.accountId);
+    this.requireTagReferences(input.tagIds);
+    this.requireMerchantReference(input.merchantId);
+    return input;
+  }
+
+  private validateTransferFields<T extends CreateTransferInput>(input: T): T {
+    this.validateDate(input.date);
+    validateAmount("outcomeAmount", input.outcomeAmount);
+    validateAmount("incomeAmount", input.incomeAmount);
+    this.requireAccountReference(input.fromAccountId);
+    this.requireAccountReference(input.toAccountId);
+    return input;
+  }
+
+  private validateTransactionFields<T extends Record<string, unknown>>(input: T): T {
+    this.validateDate(input.date);
+    validateAmount("income", input.income);
+    validateAmount("outcome", input.outcome);
+    validateAmount("opIncome", input.opIncome);
+    validateAmount("opOutcome", input.opOutcome);
+    this.requireAccountReference(input.incomeAccount);
+    this.requireAccountReference(input.outcomeAccount);
+    this.requireTagReferences(input.tag);
+    this.requireMerchantReference(input.merchant);
+    this.requireReminderMarkerReference(input.reminderMarker);
+    return input;
+  }
+
+  private validateReminderFields<T extends Record<string, unknown>>(input: T): T {
+    this.validateDate(input.startDate);
+    this.validateDate(input.endDate);
+    validateAmount("income", input.income);
+    validateAmount("outcome", input.outcome);
+    this.requireAccountReference(input.incomeAccount);
+    this.requireAccountReference(input.outcomeAccount);
+    this.requireTagReferences(input.tag);
+    this.requireMerchantReference(input.merchant);
+    return input;
+  }
+
+  private validateReminderMarkerFields<T extends Record<string, unknown>>(input: T): T {
+    this.validateDate(input.date);
+    validateAmount("income", input.income);
+    validateAmount("outcome", input.outcome);
+    this.requireAccountReference(input.incomeAccount);
+    this.requireAccountReference(input.outcomeAccount);
+    this.requireTagReferences(input.tag);
+    this.requireMerchantReference(input.merchant);
+    this.requireReminderReference(input.reminder);
+    return input;
+  }
+
+  private validateDate(value: unknown): void {
+    if (value === undefined || value === null) {
+      return;
+    }
+
+    if (typeof value !== "string" || !isValidIsoDate(value)) {
+      throw new Error(`Invalid date: ${String(value)}`);
+    }
+  }
+
+  private requireAccountReference(value: unknown): void {
+    if (typeof value === "string" && !this.snapshot.getAccount(value)) {
+      throw new Error(`Account not found: ${value}`);
+    }
+  }
+
+  private requireTagReferences(value: unknown): void {
+    if (!Array.isArray(value)) {
+      return;
+    }
+
+    for (const id of value) {
+      if (typeof id === "string" && !this.snapshot.getTag(id)) {
+        throw new Error(`Tag not found: ${id}`);
+      }
+    }
+  }
+
+  private requireMerchantReference(value: unknown): void {
+    if (typeof value === "string" && !this.snapshot.getMerchant(value)) {
+      throw new Error(`Merchant not found: ${value}`);
+    }
+  }
+
+  private requireReminderReference(value: unknown): void {
+    if (typeof value === "string" && !this.snapshot.getReminder(value)) {
+      throw new Error(`Reminder not found: ${value}`);
+    }
+  }
+
+  private requireReminderMarkerReference(value: unknown): void {
+    if (typeof value === "string" && !this.snapshot.getReminderMarker(value)) {
+      throw new Error(`Reminder marker not found: ${value}`);
+    }
   }
 }
 
@@ -692,6 +848,33 @@ function sameJsonValue(left: unknown, right: unknown): boolean {
 
 function asNumber(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined;
+}
+
+function isValidExpectedChanged(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) >= 0;
+}
+
+function validateAmount(name: string, value: unknown): void {
+  if (typeof value === "number" && value < 0) {
+    throw new Error(`Amount must be nonnegative: ${name}`);
+  }
+}
+
+function isValidIsoDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) {
+    return false;
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
 }
 
 function referenceConflict(

@@ -101,6 +101,46 @@ describe("ZenMoneyWriteService", () => {
     });
   });
 
+  it("rejects update calls that omit expectedChanged at the service boundary", async () => {
+    const snapshot = initializedSnapshotWithTransaction();
+    const { service, diff } = createService({ snapshot });
+
+    const result = await service.updateTransaction({
+      id: "tx-1",
+      patch: { comment: "Local" }
+    } as any);
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      status: "conflict",
+      code: "expected_changed_mismatch",
+      entity: "transaction",
+      id: "tx-1",
+      message: "expectedChanged is required for update and delete operations."
+    });
+  });
+
+  it("rejects create calls when the requested id already exists after pre-sync", async () => {
+    const snapshot = initializedSnapshot();
+    const { service, diff } = createService({ snapshot });
+
+    const result = await service.createAccount({
+      id: "account-1",
+      title: "Duplicate",
+      instrument: 840
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      status: "conflict",
+      code: "expected_changed_mismatch",
+      entity: "account",
+      id: "account-1",
+      actualChanged: 1,
+      message: "Entity already exists; reload it and use update with expectedChanged."
+    });
+  });
+
   it("returns verification_failed when response does not confirm the write", async () => {
     const { service, snapshot } = createService({
       diff: async () => ({ serverTimestamp: 11, transaction: [] })
@@ -123,6 +163,75 @@ describe("ZenMoneyWriteService", () => {
       id: "generated-id"
     });
     expect(snapshot.serverTimestamp).toBe(11);
+  });
+
+  it("rejects invalid dates and negative amounts before sending a diff", async () => {
+    const { service, diff } = createService();
+
+    const invalidDate = await service.createExpense({
+      accountId: "account-1",
+      amount: 12.5,
+      date: "2026-99-99",
+      tagIds: null,
+      merchantId: null,
+      payee: null,
+      comment: null
+    });
+    const negativeAmount = await service.createExpense({
+      accountId: "account-1",
+      amount: -1,
+      date: "2026-06-22",
+      tagIds: null,
+      merchantId: null,
+      payee: null,
+      comment: null
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(invalidDate).toMatchObject({
+      status: "conflict",
+      code: "validation_failed",
+      message: "Invalid date: 2026-99-99"
+    });
+    expect(negativeAmount).toMatchObject({
+      status: "conflict",
+      code: "validation_failed",
+      message: "Amount must be nonnegative: amount"
+    });
+  });
+
+  it("rejects missing references in updates before sending a diff", async () => {
+    const snapshot = initializedSnapshotWithTransaction();
+    const { service, diff } = createService({ snapshot });
+
+    const result = await service.updateTransaction({
+      id: "tx-1",
+      expectedChanged: 100,
+      patch: { outcomeAccount: "missing-account" }
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "conflict",
+      code: "validation_failed",
+      message: "Account not found: missing-account"
+    });
+  });
+
+  it("rejects missing reminder references before sending a diff", async () => {
+    const { service, diff } = createService();
+
+    const result = await service.createReminderMarker({
+      id: "marker-new",
+      reminder: "missing-reminder"
+    });
+
+    expect(diff).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      status: "conflict",
+      code: "validation_failed",
+      message: "Reminder not found: missing-reminder"
+    });
   });
 
   it("soft-deletes transactions after expectedChanged validation", async () => {

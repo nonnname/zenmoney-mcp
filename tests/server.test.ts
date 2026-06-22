@@ -17,6 +17,39 @@ describe("server wiring", () => {
     expect(server.registerResource).toHaveBeenCalled();
   });
 
+  it("does not register write tools when opt-in is disabled", () => {
+    const server = fakeServer();
+
+    createZenMoneyMcpServer({
+      config: { ...testConfig(), writeToolsEnabled: false },
+      server,
+      fetch: vi.fn()
+    });
+
+    const toolNames = server.registerTool.mock.calls.map((call) => call[0]);
+    expect(toolNames).not.toContain("zenmoney_create_transaction");
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_create_"))).toBe(false);
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_update_"))).toBe(false);
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_delete_"))).toBe(false);
+  });
+
+  it("registers write tools when opt-in is enabled", () => {
+    const server = fakeServer();
+
+    createZenMoneyMcpServer({
+      config: { ...testConfig(), writeToolsEnabled: true },
+      server,
+      fetch: vi.fn()
+    });
+
+    expect(server.registerTool.mock.calls.map((call) => call[0])).toContain(
+      "zenmoney_create_transaction"
+    );
+    expect(server.registerTool.mock.calls.map((call) => call[0])).toContain(
+      "zenmoney_delete_reminder_marker"
+    );
+  });
+
   it("runs startup sync before connecting transport", async () => {
     const events: string[] = [];
     const runtime = {

@@ -8,10 +8,15 @@ import {
   registerZenMoneyResources
 } from "./mcp/resources.js";
 import { createZenMoneyToolHandlers, registerZenMoneyTools } from "./mcp/tools.js";
+import {
+  createZenMoneyWriteToolHandlers,
+  registerZenMoneyWriteTools
+} from "./mcp/write-tools.js";
 import { ZenMoneyClient, type FetchLike } from "./zenmoney/client.js";
 import { ZenMoneyOperationQueue } from "./zenmoney/operation-queue.js";
 import { ZenMoneySnapshot } from "./zenmoney/snapshot.js";
 import { ZenMoneySyncService } from "./zenmoney/sync.js";
+import { ZenMoneyWriteService } from "./zenmoney/write-service.js";
 
 type ServerLike = {
   registerTool: (...args: any[]) => unknown;
@@ -65,6 +70,18 @@ export function createZenMoneyMcpServer(options: CreateServerOptions): ZenMoneyR
   });
 
   registerZenMoneyTools(server, toolHandlers);
+  if (options.config.writeToolsEnabled) {
+    const writeService = new ZenMoneyWriteService({
+      snapshot,
+      client,
+      syncService,
+      operationQueue
+    });
+    registerZenMoneyWriteTools(
+      server,
+      createZenMoneyWriteToolHandlers(writeService)
+    );
+  }
   registerZenMoneyResources(server, createZenMoneyResourceHandlers({ snapshot }));
 
   return {

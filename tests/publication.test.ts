@@ -15,9 +15,15 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8")) as {
 };
 
 const readme = readFileSync("README.md", "utf8");
+const contributing = existsSync("CONTRIBUTING.md")
+  ? readFileSync("CONTRIBUTING.md", "utf8")
+  : "";
 const mcpConfigExample = readFileSync("mcp-config.example.json", "utf8");
 const gitignore = readFileSync(".gitignore", "utf8");
 const licenseText = existsSync("LICENSE") ? readFileSync("LICENSE", "utf8") : "";
+const releaseWorkflow = existsSync(".github/workflows/release.yml")
+  ? readFileSync(".github/workflows/release.yml", "utf8")
+  : "";
 
 describe("publication readiness", () => {
   it("uses the non-conflicting scoped npm identity", () => {
@@ -88,5 +94,41 @@ describe("publication readiness", () => {
     expect(readme).toContain('"args": ["-y", "@nonnname/zenmoney-mcp"]');
     expect(mcpConfigExample).toContain('"command": "npx"');
     expect(mcpConfigExample).toContain('"args": ["-y", "@nonnname/zenmoney-mcp"]');
+  });
+
+  it("defines a tag-based Trusted Publishing release workflow", () => {
+    expect(releaseWorkflow).toContain("tags:");
+    expect(releaseWorkflow).toContain('- "v*"');
+    expect(releaseWorkflow).toContain("id-token: write");
+    expect(releaseWorkflow).toContain("contents: write");
+    expect(releaseWorkflow).toContain("node-version: 24");
+    expect(releaseWorkflow).toContain("package-manager-cache: false");
+    expect(releaseWorkflow).toContain("npm ci");
+    expect(releaseWorkflow).toContain("npm test");
+    expect(releaseWorkflow).toContain("npm run build");
+    expect(releaseWorkflow).toContain("npm audit --omit=dev");
+    expect(releaseWorkflow).toContain("npm pack --dry-run --json");
+    expect(releaseWorkflow).toContain("${GITHUB_REF_NAME#v}");
+    expect(releaseWorkflow).toContain("npm publish");
+    expect(releaseWorkflow).toContain("gh release create");
+    expect(releaseWorkflow).toContain("--generate-notes");
+    expect(releaseWorkflow).toContain("--verify-tag");
+    expect(releaseWorkflow).not.toContain("NPM_TOKEN");
+    expect(releaseWorkflow).not.toContain("NODE_AUTH_TOKEN");
+  });
+
+  it("keeps maintainer release instructions out of the user README", () => {
+    expect(readme).not.toContain("## Verification");
+    expect(readme).not.toContain("Release commands:");
+    expect(readme).not.toContain("npm version patch");
+    expect(readme).toContain("CONTRIBUTING.md");
+    expect(contributing).toContain("## Local Verification");
+    expect(contributing).toContain("npm test");
+    expect(contributing).toContain("npm run build");
+    expect(contributing).toContain("## Releasing");
+    expect(contributing).toContain("npm Trusted Publishing");
+    expect(contributing).toContain("Workflow filename: `release.yml`");
+    expect(contributing).toContain("npm version patch");
+    expect(contributing).toContain("git push --tags");
   });
 });

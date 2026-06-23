@@ -151,11 +151,4 @@ Write tools registered only after opt-in:
 - `zenmoney://schema/merchant`
 - `zenmoney://schema/budget`
 
-## Verification
-
-Mocked tests do not need a real ZenMoney token:
-
-```bash
-npm test
-npm run build
-```
+Contributor setup, verification, and maintainer release instructions live in `CONTRIBUTING.md`.

@@ -5,6 +5,7 @@ import type {
   ZenMoneySuggestRequest,
   ZenMoneySuggestResponse
 } from "../zenmoney/types.js";
+import { getBudgetStatus, type BudgetStatusArgs } from "./budget-status.js";
 import { asToolResult, assertInitialized, type JsonToolResult } from "./format.js";
 
 type SyncServiceLike = {
@@ -77,10 +78,20 @@ export function createZenMoneyToolHandlers(dependencies: ZenMoneyToolDependencie
         return snapshot.listMerchants(args);
       }),
 
-    zenmoney_list_budgets: (args: { month?: string }): Promise<JsonToolResult> =>
+    zenmoney_list_budgets: (args: {
+      month?: string;
+      tagId?: string | null;
+      userId?: number;
+    }): Promise<JsonToolResult> =>
       asToolResult(() => {
         assertInitialized(snapshot.getStatus().initialized);
         return snapshot.listBudgets(args);
+      }),
+
+    zenmoney_get_budget_status: (args: BudgetStatusArgs): Promise<JsonToolResult> =>
+      asToolResult(() => {
+        assertInitialized(snapshot.getStatus().initialized);
+        return getBudgetStatus(snapshot, args);
       }),
 
     zenmoney_suggest_transaction: (args: ZenMoneySuggestRequest): Promise<JsonToolResult> =>
@@ -179,9 +190,28 @@ export function registerZenMoneyTools(
     {
       title: "ZenMoney Budgets",
       description: "List budgets from the in-memory ZenMoney snapshot.",
-      inputSchema: { month: z.string().optional() }
+      inputSchema: {
+        month: z.string().optional(),
+        tagId: z.string().nullable().optional(),
+        userId: z.number().int().optional()
+      }
     },
     handlers.zenmoney_list_budgets
+  );
+
+  server.registerTool(
+    "zenmoney_get_budget_status",
+    {
+      title: "ZenMoney Budget Status",
+      description: "Calculate read-only spending and remaining amount for a category budget.",
+      inputSchema: {
+        month: z.string(),
+        tagId: z.string(),
+        includeChildren: z.boolean().optional(),
+        userId: z.number().int().optional()
+      }
+    },
+    handlers.zenmoney_get_budget_status
   );
 
   server.registerTool(

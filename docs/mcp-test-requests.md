@@ -77,6 +77,14 @@ Call zenmoney_list_budgets with {"month":"2026-06"}.
 ```
 
 ```text
+Call zenmoney_get_budget_status with {"month":"2026-06","tagId":"tag-food"} and explain how much is left.
+```
+
+```text
+Call zenmoney_get_budget_status with {"month":"2026-06","tagId":"tag-food","includeChildren":false} and compare it with the default child-category behavior.
+```
+
+```text
 Call zenmoney_suggest_transaction with {"payee":"McDonalds"}.
 ```
 

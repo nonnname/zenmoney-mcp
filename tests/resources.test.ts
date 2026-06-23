@@ -16,6 +16,11 @@ describe("ZenMoney resources", () => {
     expect(readJson(await handlers.schema("zenmoney://schema/transaction", "transaction"))).toMatchObject({
       name: "transaction"
     });
+    expect(readJson(await handlers.schema("zenmoney://schema/budget", "budget"))).toMatchObject({
+      name: "budget",
+      identity: ["user", "date", "tag"],
+      note: expect.stringContaining("Budget records do not have an id")
+    });
   });
 
   it("returns data resources from the memory snapshot", async () => {

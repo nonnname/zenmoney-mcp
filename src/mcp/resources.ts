@@ -222,6 +222,23 @@ const schemas: Record<SchemaName, Record<string, unknown>> = {
   },
   budget: {
     name: "budget",
-    fields: ["date", "tag", "income", "incomeLock", "outcome", "outcomeLock"]
+    identity: ["user", "date", "tag"],
+    fields: [
+      "changed",
+      "user",
+      "date",
+      "tag",
+      "income",
+      "incomeLock",
+      "outcome",
+      "outcomeLock"
+    ],
+    tagValues: {
+      category: "Tag id for category budgets",
+      uncategorized: null,
+      total: "00000000-0000-0000-0000-000000000000"
+    },
+    note:
+      "Budget records do not have an id. This MCP server reads budgets only; configure or clear budgets in the ZenMoney application."
   }
 };

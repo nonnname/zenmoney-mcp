@@ -75,7 +75,10 @@ npm start
 - `zenmoney_list_tags`
 - `zenmoney_list_merchants`
 - `zenmoney_list_budgets`
+- `zenmoney_get_budget_status`
 - `zenmoney_suggest_transaction`
+
+`zenmoney_get_budget_status` calculates read-only category budget status for a month. It reports the configured outcome budget, actual spending, remaining amount, overspend state, and matched category ids. Child categories are included by default with `includeChildren: true`.
 
 ## Optional Write Tools
 

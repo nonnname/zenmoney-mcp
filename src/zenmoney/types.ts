@@ -52,9 +52,14 @@ export type ZenMoneyUser = ZenMoneyEntity & {
 };
 
 export type ZenMoneyBudget = ZenMoneyEntity & {
+  changed?: number;
+  user?: number;
   tag?: string | null;
   date?: string;
-  user?: number;
+  income?: number;
+  incomeLock?: boolean;
+  outcome?: number;
+  outcomeLock?: boolean;
 };
 
 export type ZenMoneyTransaction = ZenMoneyEntity & {

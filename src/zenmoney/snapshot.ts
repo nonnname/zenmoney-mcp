@@ -30,6 +30,29 @@ export type TransactionFilters = {
   limit?: number;
 };
 
+export type BudgetFilters = {
+  month?: string;
+  tagId?: string | null;
+  userId?: number;
+};
+
+export type BudgetLookup = {
+  month: string;
+  tagId: string | null;
+  userId?: number;
+};
+
+export type OutcomeSpendingQuery = {
+  dateFrom: string;
+  dateTo: string;
+  tagIds: string[];
+};
+
+export type OutcomeSpending = {
+  spent: number;
+  transactionCount: number;
+};
+
 export type SnapshotStatus = {
   initialized: boolean;
   serverTimestamp?: number;
@@ -169,10 +192,38 @@ export class ZenMoneySnapshot {
     return this.merchants.get(id);
   }
 
-  listBudgets(options: { month?: string } = {}): ZenMoneyBudget[] {
+  listBudgets(options: BudgetFilters = {}): ZenMoneyBudget[] {
     return Array.from(this.budgets.values()).filter(
-      (budget) => !options.month || budget.date?.startsWith(options.month)
+      (budget) =>
+        (!options.month || budget.date?.startsWith(options.month)) &&
+        (options.tagId === undefined || budget.tag === options.tagId) &&
+        (options.userId === undefined || budget.user === options.userId)
     );
+  }
+
+  getBudget(options: BudgetLookup): ZenMoneyBudget | undefined {
+    return this.listBudgets(options)[0];
+  }
+
+  listChildTags(parentId: string): ZenMoneyTag[] {
+    return Array.from(this.tags.values()).filter((tag) => tag.parent === parentId);
+  }
+
+  sumOutcomeSpending(query: OutcomeSpendingQuery): OutcomeSpending {
+    const tagIds = new Set(query.tagIds);
+    let spent = 0;
+    let transactionCount = 0;
+
+    for (const transaction of this.transactions.values()) {
+      if (!matchesBudgetSpendingTransaction(transaction, query, tagIds)) {
+        continue;
+      }
+
+      spent += Number(transaction.outcome ?? 0);
+      transactionCount += 1;
+    }
+
+    return { spent, transactionCount };
   }
 
   getReminder(id: string): ZenMoneyReminder | undefined {
@@ -328,6 +379,22 @@ function matchesTransaction(
   return true;
 }
 
+function matchesBudgetSpendingTransaction(
+  transaction: ZenMoneyTransaction,
+  query: OutcomeSpendingQuery,
+  tagIds: Set<string>
+): boolean {
+  if (transaction.deleted) {
+    return false;
+  }
+
+  if (!transaction.date || transaction.date < query.dateFrom || transaction.date > query.dateTo) {
+    return false;
+  }
+
+  return (transaction.tag ?? []).some((tagId) => tagIds.has(tagId));
+}
+
 function compareTransactionsDesc(
   left: ZenMoneyTransaction,
   right: ZenMoneyTransaction
@@ -341,9 +408,6 @@ function compareTransactionsDesc(
 }
 
 function budgetKey(budget: ZenMoneyBudget): string {
-  if (budget.id !== undefined && budget.id !== null) {
-    return String(budget.id);
-  }
-
-  return `${budget.user ?? ""}:${budget.date ?? ""}:${budget.tag ?? ""}`;
+  const tag = budget.tag === null ? "<null>" : String(budget.tag ?? "");
+  return `${budget.user ?? ""}:${budget.date ?? ""}:${tag}`;
 }

@@ -258,6 +258,152 @@ describe("ZenMoneySnapshot", () => {
     ).toMatchObject([{ id: "match" }]);
   });
 
+  it("preserves budget fields and filters budgets by month, tag, and user", () => {
+    const snapshot = createSnapshot();
+    snapshot.mergeDiff({
+      serverTimestamp: 10,
+      budget: [
+        {
+          changed: 100,
+          user: 1,
+          tag: "tag-food",
+          date: "2026-06-01",
+          income: 0,
+          incomeLock: false,
+          outcome: 500,
+          outcomeLock: true
+        },
+        {
+          changed: 101,
+          user: 1,
+          tag: null,
+          date: "2026-06-01",
+          income: 0,
+          incomeLock: false,
+          outcome: 100,
+          outcomeLock: false
+        },
+        {
+          changed: 102,
+          user: 2,
+          tag: "tag-food",
+          date: "2026-06-01",
+          income: 0,
+          incomeLock: false,
+          outcome: 700,
+          outcomeLock: true
+        }
+      ]
+    });
+
+    expect(snapshot.listBudgets({ month: "2026-06", tagId: "tag-food", userId: 1 })).toEqual([
+      {
+        changed: 100,
+        user: 1,
+        tag: "tag-food",
+        date: "2026-06-01",
+        income: 0,
+        incomeLock: false,
+        outcome: 500,
+        outcomeLock: true
+      }
+    ]);
+    expect(snapshot.getBudget({ month: "2026-06", tagId: "tag-food", userId: 1 })).toMatchObject({
+      outcome: 500,
+      outcomeLock: true
+    });
+    expect(snapshot.getBudget({ month: "2026-06", tagId: null, userId: 1 })).toMatchObject({
+      tag: null,
+      outcome: 100
+    });
+  });
+
+  it("replaces budgets by user, date, and tag composite key", () => {
+    const snapshot = createSnapshot();
+
+    snapshot.mergeDiff({
+      serverTimestamp: 10,
+      budget: [
+        {
+          changed: 100,
+          user: 1,
+          tag: "tag-food",
+          date: "2026-06-01",
+          income: 0,
+          incomeLock: false,
+          outcome: 500,
+          outcomeLock: true
+        }
+      ]
+    });
+    snapshot.mergeDiff({
+      serverTimestamp: 11,
+      budget: [
+        {
+          changed: 101,
+          user: 1,
+          tag: "tag-food",
+          date: "2026-06-01",
+          income: 0,
+          incomeLock: false,
+          outcome: 650,
+          outcomeLock: true
+        }
+      ]
+    });
+
+    expect(snapshot.listBudgets({ month: "2026-06", tagId: "tag-food", userId: 1 })).toEqual([
+      expect.objectContaining({ changed: 101, outcome: 650 })
+    ]);
+  });
+
+  it("lists direct child tags for a category", () => {
+    const snapshot = createSnapshot();
+    snapshot.mergeDiff({
+      serverTimestamp: 10,
+      tag: [
+        { id: "tag-food", title: "Food", parent: null },
+        { id: "tag-cafe", title: "Cafe", parent: "tag-food" },
+        { id: "tag-grocery", title: "Grocery", parent: "tag-food" },
+        { id: "tag-other", title: "Other", parent: null }
+      ]
+    });
+
+    expect(snapshot.listChildTags("tag-food").map((tag) => tag.id)).toEqual([
+      "tag-cafe",
+      "tag-grocery"
+    ]);
+  });
+
+  it("sums uncapped outcome spending for matching tags without double-counting transactions", () => {
+    const snapshot = createSnapshot();
+    snapshot.mergeDiff({
+      serverTimestamp: 10,
+      transaction: [
+        { id: "parent", date: "2026-06-01", tag: ["tag-food"], outcome: 100, deleted: false },
+        { id: "child", date: "2026-06-02", tag: ["tag-cafe"], outcome: 25, deleted: false },
+        {
+          id: "both",
+          date: "2026-06-03",
+          tag: ["tag-food", "tag-cafe"],
+          outcome: 10,
+          deleted: false
+        },
+        { id: "deleted", date: "2026-06-04", tag: ["tag-food"], outcome: 999, deleted: true },
+        { id: "wrong-month", date: "2026-07-01", tag: ["tag-food"], outcome: 999, deleted: false },
+        { id: "income-only", date: "2026-06-05", tag: ["tag-food"], income: 1000, deleted: false }
+      ]
+    });
+
+    expect(
+      snapshot.sumOutcomeSpending({
+        dateFrom: "2026-06-01",
+        dateTo: "2026-06-30",
+        tagIds: ["tag-food", "tag-cafe"]
+      })
+    ).toEqual({ spent: 135, transactionCount: 4 });
+  });
+
   it("caps result limits and reports counts", () => {
     const snapshot = createSnapshot({ defaultResultLimit: 2, maxResultLimit: 3 });
     snapshot.mergeDiff({

@@ -51,7 +51,7 @@ describe("ZenMoney resources", () => {
     const result = await handlers.transactions("zenmoney://transactions");
 
     expect(result.contents[0]?.mimeType).toBe("text/plain");
-    expect(result.contents[0]?.text).toBe("ZenMoney cache is not initialized; run zenmoney_sync");
+    expect(result.contents[0]?.text).toBe("ZenMoney cache is not initialized; run sync_run");
   });
 
   it("registers static and templated resources", () => {
@@ -61,18 +61,18 @@ describe("ZenMoney resources", () => {
     registerZenMoneyResources(server, handlers);
 
     expect(server.registerResource.mock.calls.map((call) => call[0])).toEqual([
-      "zenmoney_status",
-      "zenmoney_schema_account",
-      "zenmoney_schema_transaction",
-      "zenmoney_schema_tag",
-      "zenmoney_schema_merchant",
-      "zenmoney_schema_budget",
-      "zenmoney_accounts",
-      "zenmoney_transactions",
-      "zenmoney_transaction_by_id",
-      "zenmoney_tags",
-      "zenmoney_merchants",
-      "zenmoney_budgets"
+      "status",
+      "schema_account",
+      "schema_transaction",
+      "schema_tag",
+      "schema_merchant",
+      "schema_budget",
+      "accounts",
+      "transactions",
+      "transaction_by_id",
+      "tags",
+      "merchants",
+      "budgets"
     ]);
   });
 });

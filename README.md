@@ -67,18 +67,18 @@ npm start
 
 ## Tools
 
-- `zenmoney_sync`
-- `zenmoney_cache_status`
-- `zenmoney_list_accounts`
-- `zenmoney_list_transactions`
-- `zenmoney_get_transaction`
-- `zenmoney_list_tags`
-- `zenmoney_list_merchants`
-- `zenmoney_list_budgets`
-- `zenmoney_get_budget_status`
-- `zenmoney_suggest_transaction`
+- `sync_run`
+- `sync_status`
+- `accounts_list`
+- `transactions_list`
+- `transactions_get`
+- `transactions_suggest`
+- `tags_list`
+- `merchants_list`
+- `budgets_list`
+- `budgets_get_status`
 
-`zenmoney_get_budget_status` calculates read-only category budget status for a month. It reports the configured outcome budget, actual spending, remaining amount, overspend state, and matched category ids. Child categories are included by default with `includeChildren: true`.
+`budgets_get_status` calculates read-only category budget status for a month. It reports the configured outcome budget, actual spending, remaining amount, overspend state, and matched category ids. Child categories are included by default with `includeChildren: true`.
 
 ## Optional Write Tools
 
@@ -117,27 +117,27 @@ Budget writes are not supported.
 
 Write tools registered only after opt-in:
 
-- `zenmoney_create_transaction`
-- `zenmoney_update_transaction`
-- `zenmoney_delete_transaction`
-- `zenmoney_create_expense`
-- `zenmoney_create_income`
-- `zenmoney_create_transfer`
-- `zenmoney_create_account`
-- `zenmoney_update_account`
-- `zenmoney_delete_account`
-- `zenmoney_create_tag`
-- `zenmoney_update_tag`
-- `zenmoney_delete_tag`
-- `zenmoney_create_merchant`
-- `zenmoney_update_merchant`
-- `zenmoney_delete_merchant`
-- `zenmoney_create_reminder`
-- `zenmoney_update_reminder`
-- `zenmoney_delete_reminder`
-- `zenmoney_create_reminder_marker`
-- `zenmoney_update_reminder_marker`
-- `zenmoney_delete_reminder_marker`
+- `accounts_create`
+- `accounts_update`
+- `accounts_delete`
+- `transactions_create`
+- `transactions_create_expense`
+- `transactions_create_income`
+- `transactions_create_transfer`
+- `transactions_update`
+- `transactions_delete`
+- `tags_create`
+- `tags_update`
+- `tags_delete`
+- `merchants_create`
+- `merchants_update`
+- `merchants_delete`
+- `reminders_create`
+- `reminders_update`
+- `reminders_delete`
+- `reminder_markers_create`
+- `reminder_markers_update`
+- `reminder_markers_delete`
 
 ## Resources
 

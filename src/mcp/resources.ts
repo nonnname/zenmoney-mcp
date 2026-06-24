@@ -60,7 +60,7 @@ export function registerZenMoneyResources(
   handlers: ZenMoneyResourceHandlers
 ): void {
   server.registerResource(
-    "zenmoney_status",
+    "status",
     "zenmoney://status",
     {
       title: "ZenMoney Status",
@@ -77,38 +77,38 @@ export function registerZenMoneyResources(
   registerSchema(server, handlers, "budget");
 
   server.registerResource(
-    "zenmoney_accounts",
+    "accounts",
     "zenmoney://accounts",
     { title: "ZenMoney Accounts", mimeType: "application/json" },
     (uri: URL) => handlers.accounts(uri.href)
   );
   server.registerResource(
-    "zenmoney_transactions",
+    "transactions",
     "zenmoney://transactions",
     { title: "ZenMoney Transactions", mimeType: "application/json" },
     (uri: URL) => handlers.transactions(uri.href)
   );
   server.registerResource(
-    "zenmoney_transaction_by_id",
+    "transaction_by_id",
     new ResourceTemplate("zenmoney://transactions/{id}", { list: undefined }),
     { title: "ZenMoney Transaction", mimeType: "application/json" },
     (uri: URL, variables: { id: string | string[] }) =>
       handlers.transactionById(uri.href, Array.isArray(variables.id) ? variables.id[0] : variables.id)
   );
   server.registerResource(
-    "zenmoney_tags",
+    "tags",
     "zenmoney://tags",
     { title: "ZenMoney Tags", mimeType: "application/json" },
     (uri: URL) => handlers.tags(uri.href)
   );
   server.registerResource(
-    "zenmoney_merchants",
+    "merchants",
     "zenmoney://merchants",
     { title: "ZenMoney Merchants", mimeType: "application/json" },
     (uri: URL) => handlers.merchants(uri.href)
   );
   server.registerResource(
-    "zenmoney_budgets",
+    "budgets",
     "zenmoney://budgets",
     { title: "ZenMoney Budgets", mimeType: "application/json" },
     (uri: URL) => handlers.budgets(uri.href)
@@ -121,7 +121,7 @@ function registerSchema(
   schemaName: SchemaName
 ): void {
   server.registerResource(
-    `zenmoney_schema_${schemaName}`,
+    `schema_${schemaName}`,
     `zenmoney://schema/${schemaName}`,
     {
       title: `ZenMoney ${schemaName} schema`,
@@ -148,7 +148,7 @@ async function asDataResourceResult(
     return jsonResource(uri, await read());
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "ZenMoney cache is not initialized; run zenmoney_sync";
+      error instanceof Error ? error.message : "ZenMoney cache is not initialized; run sync_run";
     return textResource(uri, message);
   }
 }

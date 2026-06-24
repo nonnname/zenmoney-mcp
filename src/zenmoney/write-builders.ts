@@ -387,7 +387,7 @@ export function buildDeleteRecord(
 function requireUserId(snapshot: ZenMoneySnapshot): number {
   const user = snapshot.getPrimaryUser();
   if (!user) {
-    throw new Error("User not found; run zenmoney_sync");
+    throw new Error("User not found; run sync_run");
   }
 
   return user.id;

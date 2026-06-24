@@ -20,7 +20,7 @@ describe("ZenMoney write MCP tools", () => {
     };
     const handlers = createZenMoneyWriteToolHandlers(writeService as any);
 
-    const result = await handlers.zenmoney_create_transaction({
+    const result = await handlers.transactions_create({
       incomeAccount: "account-1",
       outcomeAccount: "account-1",
       income: 0,
@@ -53,7 +53,7 @@ describe("ZenMoney write MCP tools", () => {
     };
     const handlers = createZenMoneyWriteToolHandlers(writeService as any);
 
-    const result = await handlers.zenmoney_delete_account({
+    const result = await handlers.accounts_delete({
       id: "account-1",
       expectedChanged: 10
     });
@@ -72,7 +72,7 @@ describe("ZenMoney write MCP tools", () => {
     registerZenMoneyWriteTools(server, handlers);
 
     const createTagConfig = server.registerTool.mock.calls.find(
-      (call) => call[0] === "zenmoney_create_tag"
+      (call) => call[0] === "tags_create"
     )?.[1];
 
     expect(createTagConfig?.inputSchema.safeParse({}).success).toBe(false);
@@ -94,7 +94,7 @@ describe("ZenMoney write MCP tools", () => {
     };
     const handlers = createZenMoneyWriteToolHandlers(writeService as any);
 
-    const result = await handlers.zenmoney_create_tag({});
+    const result = await handlers.tags_create({});
 
     expect(writeService.createTag).not.toHaveBeenCalled();
     expect(result.isError).toBe(true);
@@ -107,7 +107,7 @@ describe("ZenMoney write MCP tools", () => {
     };
     const handlers = createZenMoneyWriteToolHandlers(writeService as any);
 
-    const result = await handlers.zenmoney_create_tag({
+    const result = await handlers.tags_create({
       title: "Homelab",
       unexpected: true
     });
@@ -133,7 +133,7 @@ describe("ZenMoney write MCP tools", () => {
     };
     const handlers = createZenMoneyWriteToolHandlers(writeService as any);
 
-    const result = await handlers.zenmoney_create_tag({
+    const result = await handlers.tags_create({
       title: "  Homelab  ",
       budgetIncome: false,
       budgetOutcome: true,
@@ -164,27 +164,27 @@ describe("ZenMoney write MCP tools", () => {
     registerZenMoneyWriteTools(server, handlers);
 
     expect(server.registerTool.mock.calls.map((call) => call[0])).toEqual([
-      "zenmoney_create_transaction",
-      "zenmoney_update_transaction",
-      "zenmoney_delete_transaction",
-      "zenmoney_create_expense",
-      "zenmoney_create_income",
-      "zenmoney_create_transfer",
-      "zenmoney_create_account",
-      "zenmoney_update_account",
-      "zenmoney_delete_account",
-      "zenmoney_create_tag",
-      "zenmoney_update_tag",
-      "zenmoney_delete_tag",
-      "zenmoney_create_merchant",
-      "zenmoney_update_merchant",
-      "zenmoney_delete_merchant",
-      "zenmoney_create_reminder",
-      "zenmoney_update_reminder",
-      "zenmoney_delete_reminder",
-      "zenmoney_create_reminder_marker",
-      "zenmoney_update_reminder_marker",
-      "zenmoney_delete_reminder_marker"
+      "accounts_create",
+      "accounts_update",
+      "accounts_delete",
+      "transactions_create",
+      "transactions_create_expense",
+      "transactions_create_income",
+      "transactions_create_transfer",
+      "transactions_update",
+      "transactions_delete",
+      "tags_create",
+      "tags_update",
+      "tags_delete",
+      "merchants_create",
+      "merchants_update",
+      "merchants_delete",
+      "reminders_create",
+      "reminders_update",
+      "reminders_delete",
+      "reminder_markers_create",
+      "reminder_markers_update",
+      "reminder_markers_delete"
     ]);
   });
 });

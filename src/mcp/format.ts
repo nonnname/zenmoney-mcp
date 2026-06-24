@@ -23,7 +23,7 @@ export function safeErrorMessage(error: unknown): string {
     return error.message;
   }
 
-  if (error instanceof Error && error.message === "ZenMoney cache is not initialized; run zenmoney_sync") {
+  if (error instanceof Error && error.message === "ZenMoney cache is not initialized; run sync_run") {
     return error.message;
   }
 
@@ -40,6 +40,6 @@ export async function asToolResult(work: () => Promise<unknown> | unknown): Prom
 
 export function assertInitialized(initialized: boolean): void {
   if (!initialized) {
-    throw new Error("ZenMoney cache is not initialized; run zenmoney_sync");
+    throw new Error("ZenMoney cache is not initialized; run sync_run");
   }
 }

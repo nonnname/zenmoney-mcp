@@ -15,7 +15,7 @@ Use these in an MCP-capable chat client.
 ### Basic Health
 
 ```text
-Use the zenmoney MCP server and show zenmoney_cache_status.
+Use the zenmoney MCP server and show sync_status.
 ```
 
 Expected: `initialized: true`, `lastSyncError: null`, and nonzero entity counts after startup sync.
@@ -49,43 +49,43 @@ Read zenmoney://budgets and summarize budgets for the current month.
 ### Tools
 
 ```text
-Call zenmoney_sync with {"full": true}, then show the returned counts.
+Call sync_run with {"full": true}, then show the returned counts.
 ```
 
 ```text
-Call zenmoney_list_transactions with {"dateFrom":"2026-06-01","dateTo":"2026-06-30","limit":20}.
+Call transactions_list with {"dateFrom":"2026-06-01","dateTo":"2026-06-30","limit":20}.
 ```
 
 ```text
-Call zenmoney_list_transactions with {"payee":"coffee","limit":10}.
+Call transactions_list with {"payee":"coffee","limit":10}.
 ```
 
 ```text
-Call zenmoney_list_transactions with {"accountId":"ACCOUNT_ID_HERE","limit":20}.
+Call transactions_list with {"accountId":"ACCOUNT_ID_HERE","limit":20}.
 ```
 
 ```text
-Call zenmoney_get_transaction with {"id":"TRANSACTION_ID_HERE"} and explain its fields.
+Call transactions_get with {"id":"TRANSACTION_ID_HERE"} and explain its fields.
 ```
 
 ```text
-Call zenmoney_list_merchants with {"query":"market","limit":20}.
+Call merchants_list with {"query":"market","limit":20}.
 ```
 
 ```text
-Call zenmoney_list_budgets with {"month":"2026-06"}.
+Call budgets_list with {"month":"2026-06"}.
 ```
 
 ```text
-Call zenmoney_get_budget_status with {"month":"2026-06","tagId":"tag-food"} and explain how much is left.
+Call budgets_get_status with {"month":"2026-06","tagId":"tag-food"} and explain how much is left.
 ```
 
 ```text
-Call zenmoney_get_budget_status with {"month":"2026-06","tagId":"tag-food","includeChildren":false} and compare it with the default child-category behavior.
+Call budgets_get_status with {"month":"2026-06","tagId":"tag-food","includeChildren":false} and compare it with the default child-category behavior.
 ```
 
 ```text
-Call zenmoney_suggest_transaction with {"payee":"McDonalds"}.
+Call transactions_suggest with {"payee":"McDonalds"}.
 ```
 
 ## Russian User Requests
@@ -276,7 +276,7 @@ Then send:
   "id": 3,
   "method": "tools/call",
   "params": {
-    "name": "zenmoney_cache_status",
+    "name": "sync_status",
     "arguments": {}
   }
 }
@@ -290,7 +290,7 @@ Then send:
   "id": 4,
   "method": "tools/call",
   "params": {
-    "name": "zenmoney_sync",
+    "name": "sync_run",
     "arguments": {
       "full": true
     }
@@ -306,7 +306,7 @@ Then send:
   "id": 5,
   "method": "tools/call",
   "params": {
-    "name": "zenmoney_list_transactions",
+    "name": "transactions_list",
     "arguments": {
       "dateFrom": "2026-06-01",
       "dateTo": "2026-06-30",
@@ -357,7 +357,7 @@ Then send:
 
 ## Sanity Checks
 
-- `zenmoney_cache_status` should not return financial records, only sync metadata and counts.
+- `sync_status` should not return financial records, only sync metadata and counts.
 - `zenmoney://transactions` should return at most `ZENMONEY_DEFAULT_RESULT_LIMIT` records.
-- `zenmoney_list_transactions` should respect the requested `limit` but cap it at `ZENMONEY_MAX_RESULT_LIMIT`.
+- `transactions_list` should respect the requested `limit` but cap it at `ZENMONEY_MAX_RESULT_LIMIT`.
 - If the token is missing or invalid, startup should still register tools and resources, while status reports a sanitized error.

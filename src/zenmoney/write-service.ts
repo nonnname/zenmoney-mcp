@@ -560,7 +560,7 @@ export class ZenMoneyWriteService {
           code: "cache_not_initialized",
           entity: input.entity,
           id: input.id,
-          message: "ZenMoney cache is not initialized; run zenmoney_sync before writing."
+          message: "ZenMoney cache is not initialized; run sync_run before writing."
         });
       }
 

@@ -19,7 +19,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_sync({ full: true });
+    const result = await handlers.sync_run({ full: true });
 
     expect(syncService.sync).toHaveBeenCalledWith({ full: true });
     expect(result.isError).toBeUndefined();
@@ -37,7 +37,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_cache_status({});
+    const result = await handlers.sync_status({});
 
     expect(readJson(result)).toMatchObject({ initialized: false });
   });
@@ -51,7 +51,7 @@ describe("ZenMoney tool handlers", () => {
       writeToolsEnabled: true
     });
 
-    const result = await handlers.zenmoney_cache_status({});
+    const result = await handlers.sync_status({});
 
     expect(readJson(result)).toMatchObject({
       initialized: false,
@@ -67,20 +67,20 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    expect(readJson(await handlers.zenmoney_list_accounts({}))).toMatchObject([
+    expect(readJson(await handlers.accounts_list({}))).toMatchObject([
       { id: "account-1", title: "Cash" }
     ]);
-    expect(readJson(await handlers.zenmoney_list_transactions({ limit: 10 }))).toMatchObject([
+    expect(readJson(await handlers.transactions_list({ limit: 10 }))).toMatchObject([
       { id: "tx-1" }
     ]);
-    expect(readJson(await handlers.zenmoney_get_transaction({ id: "tx-1" }))).toMatchObject({
+    expect(readJson(await handlers.transactions_get({ id: "tx-1" }))).toMatchObject({
       id: "tx-1"
     });
-    expect(readJson(await handlers.zenmoney_list_tags({}))).toMatchObject([{ id: "tag-1" }]);
-    expect(readJson(await handlers.zenmoney_list_merchants({}))).toMatchObject([
+    expect(readJson(await handlers.tags_list({}))).toMatchObject([{ id: "tag-1" }]);
+    expect(readJson(await handlers.merchants_list({}))).toMatchObject([
       { id: "merchant-1" }
     ]);
-    expect(readJson(await handlers.zenmoney_list_budgets({ month: "2026-06" }))).toMatchObject([
+    expect(readJson(await handlers.budgets_list({ month: "2026-06" }))).toMatchObject([
       { tag: "tag-1" }
     ]);
   });
@@ -93,10 +93,10 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_list_transactions({});
+    const result = await handlers.transactions_list({});
 
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toBe("ZenMoney cache is not initialized; run zenmoney_sync");
+    expect(result.content[0]?.text).toBe("ZenMoney cache is not initialized; run sync_run");
   });
 
   it("suggest does not require initialized cache", async () => {
@@ -108,7 +108,7 @@ describe("ZenMoney tool handlers", () => {
       suggest
     });
 
-    const result = await handlers.zenmoney_suggest_transaction({ payee: "McDonalds" });
+    const result = await handlers.transactions_suggest({ payee: "McDonalds" });
 
     expect(suggest).toHaveBeenCalledWith({ payee: "McDonalds" });
     expect(readJson(result)).toEqual({ payee: "МакДональдс" });
@@ -122,7 +122,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_get_budget_status({
+    const result = await handlers.budgets_get_status({
       month: "2026-06",
       tagId: "tag-food"
     });
@@ -154,7 +154,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_get_budget_status({
+    const result = await handlers.budgets_get_status({
       month: "2026-06",
       tagId: "tag-food",
       includeChildren: false
@@ -179,7 +179,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_get_budget_status({
+    const result = await handlers.budgets_get_status({
       month: "2026-06",
       tagId: "tag-fun"
     });
@@ -205,7 +205,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_get_budget_status({
+    const result = await handlers.budgets_get_status({
       month: "2026-06",
       tagId: "tag-missing-budget"
     });
@@ -230,11 +230,11 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const invalidMonth = await handlers.zenmoney_get_budget_status({
+    const invalidMonth = await handlers.budgets_get_status({
       month: "2026-6",
       tagId: "tag-food"
     });
-    const missingTag = await handlers.zenmoney_get_budget_status({
+    const missingTag = await handlers.budgets_get_status({
       month: "2026-06",
       tagId: "unknown"
     });
@@ -256,7 +256,7 @@ describe("ZenMoney tool handlers", () => {
       suggest: vi.fn()
     });
 
-    const result = await handlers.zenmoney_sync({});
+    const result = await handlers.sync_run({});
 
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toBe("ZenMoney API request failed");
@@ -273,16 +273,16 @@ describe("ZenMoney tool handlers", () => {
     registerZenMoneyTools(server, handlers);
 
     expect(server.registerTool.mock.calls.map((call) => call[0])).toEqual([
-      "zenmoney_sync",
-      "zenmoney_cache_status",
-      "zenmoney_list_accounts",
-      "zenmoney_list_transactions",
-      "zenmoney_get_transaction",
-      "zenmoney_list_tags",
-      "zenmoney_list_merchants",
-      "zenmoney_list_budgets",
-      "zenmoney_get_budget_status",
-      "zenmoney_suggest_transaction"
+      "sync_run",
+      "sync_status",
+      "accounts_list",
+      "transactions_list",
+      "transactions_get",
+      "transactions_suggest",
+      "tags_list",
+      "merchants_list",
+      "budgets_list",
+      "budgets_get_status"
     ]);
   });
 });

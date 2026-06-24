@@ -175,7 +175,7 @@ describe("ZenMoneyWriteService", () => {
     expect(snapshot.listTags({ includeArchived: true })).toMatchObject([
       { id: "generated-id", title: "Homelab" }
     ]);
-    expect(readJson(await createReadHandlers(snapshot).zenmoney_list_tags({}))).toMatchObject([
+    expect(readJson(await createReadHandlers(snapshot).tags_list({}))).toMatchObject([
       { id: "generated-id", title: "Homelab" }
     ]);
     expect(result).toMatchObject({

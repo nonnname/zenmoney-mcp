@@ -27,10 +27,9 @@ describe("server wiring", () => {
     });
 
     const toolNames = server.registerTool.mock.calls.map((call) => call[0]);
-    expect(toolNames).not.toContain("zenmoney_create_transaction");
-    expect(toolNames.some((name) => String(name).startsWith("zenmoney_create_"))).toBe(false);
-    expect(toolNames.some((name) => String(name).startsWith("zenmoney_update_"))).toBe(false);
-    expect(toolNames.some((name) => String(name).startsWith("zenmoney_delete_"))).toBe(false);
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_"))).toBe(false);
+    expect(toolNames).not.toContain("transactions_create");
+    expect(toolNames).not.toContain("accounts_create");
   });
 
   it("creates a readonly client by default and sync sends no mutation fields", async () => {
@@ -46,7 +45,8 @@ describe("server wiring", () => {
     await runtime.syncService.sync({ full: true });
 
     const toolNames = server.registerTool.mock.calls.map((call) => call[0]);
-    expect(toolNames.some((name) => String(name).startsWith("zenmoney_create_"))).toBe(false);
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_"))).toBe(false);
+    expect(toolNames).not.toContain("transactions_create");
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(Object.keys(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).sort()).toEqual([
       "currentClientTimestamp",
@@ -63,12 +63,10 @@ describe("server wiring", () => {
       fetch: vi.fn()
     });
 
-    expect(server.registerTool.mock.calls.map((call) => call[0])).toContain(
-      "zenmoney_create_transaction"
-    );
-    expect(server.registerTool.mock.calls.map((call) => call[0])).toContain(
-      "zenmoney_delete_reminder_marker"
-    );
+    const toolNames = server.registerTool.mock.calls.map((call) => call[0]);
+    expect(toolNames.some((name) => String(name).startsWith("zenmoney_"))).toBe(false);
+    expect(toolNames).toContain("transactions_create");
+    expect(toolNames).toContain("reminder_markers_delete");
   });
 
   it("creates a mutating diff client when write tools are enabled", async () => {

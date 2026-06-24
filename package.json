@@ -1,6 +1,6 @@
 {
   "name": "@nonnname/zenmoney-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only MCP server for ZenMoney with memory-only caching.",
   "type": "module",
   "license": "MIT",

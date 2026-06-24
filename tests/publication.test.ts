@@ -35,6 +35,7 @@ describe("publication readiness", () => {
     expect(packageJson.files).toEqual([
       "dist/",
       "README.md",
+      "CHANGELOG.md",
       "LICENSE",
       ".env.example",
       "mcp-config.example.json"
